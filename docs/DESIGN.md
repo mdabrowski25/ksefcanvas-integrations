@@ -51,6 +51,9 @@ Test the connection with `GET /v1/key`. Where the platform shows a connection la
 | invoiceAccepted | Invoice Accepted in KSeF | `invoice.accepted` |
 | invoiceRejected | Invoice Rejected by KSeF | `invoice.rejected` |
 
+Zapier hides *Invoice Rejected by KSeF* from version 1.0.1 until a real rejection gives it a live run (`zapier/README.md`);
+n8n and Make show it.
+
 - **Subscribe** when the workflow starts listening:
   `POST /v1/webhooks {"url": "<platform hook URL>", "events": ["invoice.accepted"]}` returns 201
   `{id, url, events, enabled, disabledReason, createdAt, secret}`. Store `id` and `secret` with the subscription. The

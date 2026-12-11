@@ -38,6 +38,14 @@ const created = (id, events, secret) => ({
   secret,
 });
 
+describe('visibility', () => {
+  it('shows Invoice Accepted and hides Invoice Rejected until it has a live run', () => {
+    expect(App.triggers.invoice_accepted.display.hidden).toBeUndefined();
+    expect(App.triggers.invoice_rejected.display).toMatchObject({ label: 'Invoice Rejected by KSeF', hidden: true });
+    expect(rejected.type).toBe('hook');
+  });
+});
+
 describe('subscribe and unsubscribe', () => {
   it('registers the Zapier hook URL for the trigger event and keeps the id and secret', async () => {
     api()

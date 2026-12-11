@@ -1,6 +1,6 @@
 {
   "name": "ksefcanvas-zapier",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Zapier integration for KSeF Canvas: create and issue Polish e-invoices through KSeF and react to KSeF results.",
   "main": "index.js",
   "private": true,
