@@ -153,10 +153,10 @@ const outputFields = [
   { key: 'issue__updatedAt', label: 'Issue Updated At', type: 'datetime' },
 ];
 
-const hookTrigger = ({ key, label, description, event, state, sample }) => ({
+const hookTrigger = ({ key, label, description, event, state, sample, hidden = false }) => ({
   key,
   noun: 'Invoice',
-  display: { label, description },
+  display: hidden ? { label, description, hidden: true } : { label, description },
   operation: {
     type: 'hook',
     performSubscribe: performSubscribe(event),
@@ -177,8 +177,12 @@ const invoiceAccepted = hookTrigger({
   sample: samples.triggerItem('invoice.accepted', samples.issue),
 });
 
+// Hidden until a real KSeF rejection gives it a successful live run, which Zapier's review requires for every visible
+// trigger. KSeF Canvas validates each draft before sending it, so a rejection cannot be produced on purpose. Existing
+// Zaps keep working while it is hidden; to show it again, remove `hidden` and bump the version.
 const invoiceRejected = hookTrigger({
   key: 'invoice_rejected',
+  hidden: true,
   label: 'Invoice Rejected by KSeF',
   description: 'Triggers when KSeF rejects an invoice issued in KSeF Canvas, with the rejection code and message.',
   event: 'invoice.rejected',

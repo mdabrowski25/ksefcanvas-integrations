@@ -16,7 +16,7 @@ for test keys.
 | Type | Key | Label | API |
 | --- | --- | --- | --- |
 | Instant trigger | `invoice_accepted` | Invoice Accepted in KSeF | REST hook, event `invoice.accepted` |
-| Instant trigger | `invoice_rejected` | Invoice Rejected by KSeF | REST hook, event `invoice.rejected` |
+| Instant trigger (hidden) | `invoice_rejected` | Invoice Rejected by KSeF | REST hook, event `invoice.rejected` |
 | Action | `create_draft` | Create Draft | `POST /v1/drafts` |
 | Action | `get_draft` | Get Draft | `GET /v1/drafts/{id}` |
 | Action | `validate_draft` | Validate Draft | `POST /v1/drafts/{id}/validate` |
@@ -28,6 +28,11 @@ for test keys.
 | Search | `find_product` | Find Product | `GET /v1/products?q=` |
 | Search | `find_issue` | Find Issued Invoice | `GET /v1/issues/{id}` (404 = not found) |
 | Hidden trigger | `draft_list`, `issue_list`, `client_list` | dropdowns | `GET /v1/drafts`, `/v1/issues`, `/v1/clients` |
+
+*Invoice Rejected by KSeF* is hidden from version 1.0.1. Zapier's review requires a successful live run for every visible
+trigger, and KSeF Canvas validates each draft before sending it, so a rejection cannot be produced on purpose. Zaps that
+already use the trigger keep working. Show it again (remove `hidden: true` in `triggers/invoice_events.js` and bump the
+version) once a real rejection has run a Zap.
 
 How it behaves:
 
@@ -128,7 +133,7 @@ These steps need the owner's Zapier account and publish to Zapier; nothing in th
    `~/.zapierrc`.
 2. `npx zapier-platform-cli@19.3.0 register "KSeF Canvas" -D "KSeF Canvas is a Polish e-invoicing service that issues invoices through KSeF." -u https://ksefcanvas.pl -a private -r employee -c invoices`.
    This creates the integration and writes `.zapierapprc` (its id); commit that file.
-3. `npx zapier-platform-cli@19.3.0 push` builds and uploads version `1.0.0` (from `package.json`). Bump the version for
+3. `npx zapier-platform-cli@19.3.0 push` builds and uploads the version in `package.json` (now `1.0.1`). Bump the version for
    every later push that users already have; `zapier-platform promote <version>` makes a version the default and
    `zapier-platform migrate <from> <to>` moves existing users.
 4. Test every trigger, action and search in a real Zap (Zapier's review requires each one to have a successful run) and
