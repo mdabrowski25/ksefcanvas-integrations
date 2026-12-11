@@ -1,27 +1,30 @@
 #!/usr/bin/env node
-// Deploys the local Make project in ../src to Make with Make's official CLI (@integromat/make-cli), which runs the
-// same "Deploy to Make" as the Make Apps Editor for VS Code.
+// Deploys the local Make project in ../src to a custom app in Make through Make's SDK Apps API (the API behind
+// @makehq/cli and @makehq/sdk). The Make Apps Editor for VS Code, which used to do this, is deprecated, and
+// @makehq/cli 1.4.0 cannot yet set a module's webhook or action type, a webhook's connection or a webhook's update
+// section, which this app needs. See ../README.md, "Deploy and update".
 //
 // Usage:
-//   npm run deploy                         Dry run (default): checks the project and prints what would be deployed.
-//   npm run deploy -- --apply              Deploys. Needs MAKE_API_TOKEN in the environment and a filled origin.
-//   npm run deploy -- --apply --no-prompt  Passes --no-prompt to make-cli (it then picks its defaults without asking).
+//   npm run deploy                              Dry run (default): checks the project and prints the plan. No network.
+//   npm run deploy -- --apply                   Deploys to origins[0]. Needs MAKE_API_TOKEN and a filled origin.
+//   npm run deploy -- --apply --origin=2        Deploys to the second origin (for example a separate test app).
 //
 // The Make API token is read from the MAKE_API_TOKEN environment variable only. It is never printed, written to a file
-// or passed as a command-line argument. The dry run makes no network request.
-import { spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+// or passed as a command-line argument. Every component the deploy creates is recorded at once in
+// src/makecomapp.json (origins[].idMapping): commit that file afterwards.
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { COMPONENT_TYPES, MAKE_DIR, SRC_DIR, loadProject, unfilledOrigins } from './lib/project.mjs';
-
-export const MAKE_CLI = '@integromat/make-cli@2.4.7';
+import { SRC_DIR, loadProject, unfilledOrigins } from './lib/project.mjs';
+import { buildPlan, runDeploy } from './lib/deploy-plan.mjs';
+import { createMakeApi, zoneFromBaseUrl } from './lib/make-api.mjs';
 
 const args = process.argv.slice(2);
 const apply = args.includes('--apply');
-const noPrompt = args.includes('--no-prompt');
-const unknown = args.filter((a) => !['--apply', '--no-prompt'].includes(a));
-if (unknown.length) {
-	console.error(`Unknown option(s): ${unknown.join(' ')}. Use --apply and, optionally, --no-prompt.`);
+const originArg = args.find((a) => a.startsWith('--origin='));
+const unknown = args.filter((a) => a !== '--apply' && a !== originArg);
+const originIndex = originArg ? Number(originArg.slice('--origin='.length)) - 1 : 0;
+if (unknown.length || !Number.isInteger(originIndex) || originIndex < 0) {
+	console.error(`Unknown option(s): ${unknown.join(' ') || originArg}. Use --apply and, optionally, --origin=<number>.`);
 	process.exit(2);
 }
 
@@ -32,49 +35,41 @@ try {
 	console.error(`The local project is not valid: ${error.message}`);
 	process.exit(1);
 }
-const { makecomapp, codes } = project;
-const origins = makecomapp.origins ?? [];
+const manifestPath = join(SRC_DIR, 'makecomapp.json');
+const origins = project.makecomapp.origins ?? [];
+const origin = origins[originIndex];
+if (!origin) {
+	console.error(`src/makecomapp.json has no origin ${originIndex + 1}.`);
+	process.exit(2);
+}
 
 console.log(apply ? 'Deploy to Make' : 'Dry run (nothing is sent to Make; add --apply to deploy)');
-console.log(`Project: ${relative(process.cwd(), join(SRC_DIR, 'makecomapp.json')) || 'makecomapp.json'} (${codes.length} code files)`);
+console.log(`Project: ${relative(process.cwd(), manifestPath) || 'makecomapp.json'} (${project.codes.length} code files)`);
+console.log(`Origin ${originIndex + 1}: ${origin.label} | ${origin.baseUrl} | app ${origin.appId} v${origin.appVersion}`);
 
-for (const [index, origin] of origins.entries()) {
-	console.log(`Origin ${index + 1}: ${origin.label} | ${origin.baseUrl} | app ${origin.appId} v${origin.appVersion}`);
-}
-if (origins.length > 1) console.log('More than one origin is defined: make-cli asks which one to use (or uses the one chosen last time).');
-
-for (const type of COMPONENT_TYPES) {
-	const ids = Object.keys(makecomapp.components?.[type] ?? {});
-	if (!ids.length) continue;
-	const mapping = origins[0]?.idMapping?.[type] ?? [];
-	const plan = ids.map((id) => {
-		const mapped = mapping.find((m) => m.local === id);
-		if (!mapped) return `${id} (new: make-cli asks how to pair it; choose "Deploy as new remote ${type}")`;
-		return mapped.remote === null ? `${id} (ignored: mapped to null)` : `${id} -> ${mapped.remote}`;
+const plan = buildPlan(project, origin);
+for (const type of ['connection', 'function', 'rpc', 'webhook', 'module']) {
+	const steps = plan.steps.filter((s) => s.type === type);
+	if (!steps.length) continue;
+	const lines = steps.map((s) => {
+		const target = s.action === 'create' ? 'create' : s.action === 'skip' ? 'skip (paired with null)' : `update ${s.remote}`;
+		const sections = s.sections.length ? `; ${s.sections.join(', ')}` : '';
+		const notes = s.notes.length ? ` [${s.notes.join('; ')}]` : '';
+		return `${s.id}: ${target}${sections}${notes}`;
 	});
-	console.log(`${type} (${ids.length}):\n  ${plan.join('\n  ')}`);
+	console.log(`${type} (${steps.length}):\n  ${lines.join('\n  ')}`);
 }
-
-const command = ['npx', '--yes', MAKE_CLI, 'deploy', '--local-dir', MAKE_DIR, '--src-prefix', 'src', ...(noPrompt ? ['--no-prompt'] : [])];
-console.log(`Command: ${command.map((c) => (/\s/.test(c) ? `"${c}"` : c)).join(' ')}`);
+console.log(`app: ${plan.general.join(', ')}`);
 
 const problems = [];
-if (unfilledOrigins(makecomapp).length) {
-	problems.push('src/makecomapp.json still has "-FILL-ME-" placeholders in "origins": set label, baseUrl (for example https://eu1.make.com/api) and appId of the app you created in Make.');
+if (unfilledOrigins(project.makecomapp).includes(origin)) {
+	problems.push('src/makecomapp.json still has "-FILL-ME-" placeholders in this origin: set label, baseUrl (for example https://eu1.make.com/api) and appId (the app name Make shows) of the app you created in Make.');
+} else if (!zoneFromBaseUrl(origin.baseUrl)) {
+	problems.push(`Origin "${origin.label}": baseUrl must look like https://eu1.make.com/api (your Make zone).`);
 }
-for (const origin of origins) {
-	if (!String(origin.baseUrl).includes('-FILL-ME-') && !/^https:\/\/[a-z0-9.-]+\.make\.com\/api$/.test(origin.baseUrl)) {
-		problems.push(`Origin "${origin.label}": baseUrl must look like https://eu1.make.com/api (your Make zone).`);
-	}
-}
-const tokenFile = origins[0]?.apikeyFile ? join(SRC_DIR, origins[0].apikeyFile) : null;
 if (apply && !process.env.MAKE_API_TOKEN) {
-	problems.push('MAKE_API_TOKEN is not set. Create a Make API token with the sdk-apps:read and sdk-apps:write scopes and export it for this command.');
+	problems.push('MAKE_API_TOKEN is not set. Create a Make API token with the sdk-apps:read and sdk-apps:write scopes and export it for this command only.');
 }
-if (tokenFile && existsSync(tokenFile)) {
-	console.log(`Note: ${relative(MAKE_DIR, tokenFile)} exists; make-cli reads the token from that file before MAKE_API_TOKEN.`);
-}
-
 if (problems.length) {
 	for (const p of problems) console.log(`${apply ? 'Blocked' : 'To do before --apply'}: ${p}`);
 	if (apply) process.exit(1);
@@ -84,18 +79,23 @@ if (!apply) {
 	process.exit(0);
 }
 
-const shell = process.platform === 'win32';
-const result = spawnSync(command[0], command.slice(1).map((c) => (shell && /\s/.test(c) ? `"${c}"` : c)), {
-	cwd: MAKE_DIR,
-	env: process.env,
-	stdio: 'inherit',
-	shell,
-});
-if (result.error) {
-	console.error(`Could not start make-cli: ${result.error.message}`);
+// Writes one pairing into makecomapp.json at once, keeping the file's indentation and line endings.
+const saveMapping = (type, local, remote) => {
+	const text = readFileSync(manifestPath, 'utf8');
+	const eol = text.includes('\r\n') ? '\r\n' : '\n';
+	const json = JSON.parse(text);
+	const target = json.origins[originIndex];
+	target.idMapping[type] = [...(target.idMapping[type] ?? []).filter((m) => m.local !== local), { local, remote }];
+	writeFileSync(manifestPath, JSON.stringify(json, null, 4).replace(/\n/g, eol) + (text.endsWith('\n') ? eol : ''));
+};
+
+const api = createMakeApi({ zone: zoneFromBaseUrl(origin.baseUrl), token: process.env.MAKE_API_TOKEN });
+try {
+	const { warnings } = await runDeploy({ project, origin, api, saveMapping, log: (line) => console.log(line) });
+	for (const w of warnings) console.log(`Check: ${w}`);
+	console.log('Deployed. Commit src/makecomapp.json (the pairings in origins[].idMapping), then run each IML function test in Make.');
+} catch (error) {
+	console.error(`Stopped: ${error.message}`);
+	console.error('Components created before this point are recorded in src/makecomapp.json, so running again continues from here.');
 	process.exit(1);
 }
-if (result.status === 0) {
-	console.log('Deployed. Commit src/makecomapp.json: make-cli records the remote component names in origins[].idMapping.');
-}
-process.exit(result.status ?? 1);
