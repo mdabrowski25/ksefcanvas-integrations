@@ -72,35 +72,26 @@ The secret is still stored with the webhook, as DESIGN asks, so a future Make ca
 
 ## Format: Make Apps Editor local project (`makecomapp.json`)
 
-The app is a **local development project of the Make Apps Editor**, Make's VS Code extension
-([integromat/vscode-apps-sdk](https://github.com/integromat/vscode-apps-sdk), 2.9.0). Why this format:
+The app is kept in the **local project format of the Make Apps Editor** ([integromat/vscode-apps-sdk](https://github.com/integromat/vscode-apps-sdk)):
+one `makecomapp.json` lists the components and their code files, and every Make "code" (communication, parameters,
+interface, …) is its own file. The files are exactly what Make stores, so the editor's JSON schemas apply to them (the
+tests use those schemas), and `origins[].idMapping` records which remote component each local one is paired with.
 
-- it is Make's official file format for keeping a custom app in Git: one `makecomapp.json` lists the components and
-  their code files, and every Make "code" (communication, parameters, interface, …) is its own file;
-- the owner can deploy it with the official tooling, either **Deploy to Make** in VS Code or Make's CLI
-  (`@integromat/make-cli`, built from the same repository), which creates missing components and records their remote
-  names in `makecomapp.json`;
-- the files are exactly what Make stores, so the editor's JSON schemas apply to them (the tests use those schemas).
+Make has since marked the VS Code extension as **deprecated** ("only to maintain existing apps") and recommends the web
+editor, GitHub sync or an AI coding agent with `@makehq/sdk` for new apps. This repository keeps the file format and
+deploys it with its own small script (`scripts/deploy.mjs`) that calls Make's documented
+[SDK Apps API](https://developers.make.com/api-documentation/api-reference/sdk-apps), the API behind `@makehq/sdk` and
+Make's CLI `@makehq/cli`. The CLI is not used for the deploy because version 1.4.0 cannot set four things this app
+needs: a module's webhook (instant triggers) and action type (`crud`) at creation, a webhook's connection, and a
+webhook's `update` section. The API accepts all four. Use the CLI for read-only checks (below).
 
-The alternatives were a script against the SDK Apps API (`/api/v2/sdk/apps/...`) or Make's TypeScript SDK
-(`@makehq/sdk`, which Make's own app-building skill uses). Both would need a home-made uploader with its own create /
-update / pairing logic, which the extension and CLI already provide.
-
-Sources: [Local development for apps](https://developers.make.com/custom-apps-documentation/make-apps-editor/apps-sdk/local-development-for-apps),
-[Develop app in a local workspace](https://developers.make.com/custom-apps-documentation/get-started/make-apps-editor/apps-sdk/local-development-for-apps/develop-app-in-a-local-workspace-offline),
-[Deploy changes to Make](https://developers.make.com/custom-apps-documentation/get-started/make-apps-editor/apps-sdk/local-development-for-apps/deploy-changes-from-local-app-to-make-app),
-[Create a new app origin](https://developers.make.com/custom-apps-documentation/get-started/make-apps-editor/apps-sdk/local-development-for-apps/create-a-new-app-origin),
-[README-local-development-for-apps.md](https://github.com/integromat/vscode-apps-sdk/blob/master/README-local-development-for-apps.md),
-the `makecomapp.json` schema (`syntaxes/local-development/schemas/makecomapp.schema.json` in that repository) and Make's
-example project [integromat/make-oss-test](https://github.com/integromat/make-oss-test) (`make-cli deploy --local-dir`).
-
-Code files use the strict-JSON `*.iml.json` names (the extension's newer default is `*.iml.jsonc`; both deploy
-identically). `.vscode/settings.json` keeps new components on `*.iml.json` when `make/` is opened as the workspace.
+Code files use the strict-JSON `*.iml.json` names. `.vscode/settings.json` keeps new components on `*.iml.json` if
+`make/` is opened in VS Code.
 
 ```
 make/
   src/                       the Make local project (deployed)
-    makecomapp.json          components, code files, origins (target app in Make)
+    makecomapp.json          components, code files, origins (target app in Make) and pairings
     README.md                app documentation shown in Make
     general/base.iml.json    Base
     connections/ksefcanvas/  connection (API Key, Environment)
@@ -109,53 +100,69 @@ make/
     modules/groups.json      module groups
     rpcs/<id>/               communication, params
     functions/<id>/          code.js, test.js (custom IML functions)
-  scripts/deploy.mjs         dry-run-first wrapper around make-cli deploy
+  scripts/deploy.mjs         dry-run-first deploy through the Make SDK Apps API
+  scripts/lib/               project loader, deploy plan, API client
   test/                      offline checks (npm test); test/editor-schemas = Make's editor schemas (MIT, Celonis)
 ```
 
 ## Create the app in Make (once)
 
 1. In Make, open **Custom Apps** → **+ Create app**: Name `ksef-canvas` (lowercase, unique; Make shows the final app
-   ID), Label `KSeF Canvas`, a short description, Theme `#0f6d42` (the brand accent in
-   `packages/brand/mark.json` of the main repository), Language English. Upload a 512 × 512 PNG logo.
-   **Ask Make support to enable custom IML functions for the app.** They are off by default
-   ([IML functions](https://developers.make.com/custom-apps-documentation/app-components/iml-functions)), and this
-   app needs its five functions (`src/functions/`) for the draft data, error messages, file names and the
-   already-issued lookup. Until they are enabled, the app has no **Functions** tab and those modules fail.
+   name), Label `KSeF Canvas`, a short description, Theme `#0f6d42` (the brand accent in `packages/brand/mark.json` of
+   the main repository), Language English. Upload a 512 × 512 PNG logo: the mark in black on a transparent
+   background, which Make shows in white on the theme colour.
+   **Ask Make support to enable custom IML functions for the app** ([helpdesk](https://www.make.com/en/ticket)). They
+   are off by default ([IML functions](https://developers.make.com/custom-apps-documentation/app-components/iml-functions)),
+   and this app needs its five functions (`src/functions/`) for the draft data, error messages, file names and the
+   already-issued lookup. Until they are enabled, the deploy stops at the first function with a message saying so.
 2. Create a Make API token: profile → **API access** → **+ Add token**, scopes `sdk-apps:read` and `sdk-apps:write`.
-   It is shown once.
+   It is shown once. Keep it in a password manager or vault, never in this repository.
 3. In `src/makecomapp.json`, replace the three `-FILL-ME-` values in `origins[0]`: `label` (for example
    `KSeF Canvas`), `baseUrl` = your Make zone's API URL (`https://eu1.make.com/api`, `https://eu2.make.com/api`, …) and
-   `appId` = the app ID from step 1. Leave `apikeyFile` as `../.secrets/apikey` (that is `make/.secrets/apikey`,
-   ignored by Git). To keep a separate test app in Make, add a second origin (the extension offers
-   **Deploy into another app**).
+   `appId` = the app name from step 1. `appVersion` stays `1`. `apikeyFile` is not used by the deploy script. To keep a
+   separate test app in Make, add a second origin and deploy with `--origin=2`.
 
 ## Deploy and update
 
 Run `npm ci` and `npm test` in `make/` first.
 
-**VS Code (recommended the first time):** install **Make Apps Editor** (`Integromat.apps-sdk`), open the `make/` folder
-as the workspace, right-click `src/makecomapp.json` → **Deploy to Make**. On the first deploy the extension asks how to
-pair each local component; choose **Deploy as new remote … (and Apply for all unmapped)**. If `make/.secrets/apikey`
-does not exist, the extension asks for the token and saves it there. Later changes: edit the files and deploy again
-(the whole project, a component folder or a single file). **Compare with Make** shows what differs.
-
-**Command line:** `scripts/deploy.mjs` wraps Make's CLI (`npx @integromat/make-cli@2.4.7 deploy --local-dir make
---src-prefix src`). It is a dry run unless you pass `--apply`, reads the token only from `MAKE_API_TOKEN`, and refuses to
-run while the origin still has placeholders.
-
 ```bash
-npm run deploy                                  # dry run: checks the project, prints the plan and the command
-MAKE_API_TOKEN=… npm run deploy -- --apply      # deploys (asks about unmapped components)
-MAKE_API_TOKEN=… npm run deploy -- --apply --no-prompt
+npm run deploy                                       # dry run: checks the project and prints the plan (no network)
+MAKE_API_TOKEN=… npm run deploy -- --apply           # deploys to origins[0]
+MAKE_API_TOKEN=… npm run deploy -- --apply --origin=2
 ```
 
-make-cli reads `make/.secrets/apikey` before `MAKE_API_TOKEN` when the file exists. Use the interactive form for the
-first deploy so that you see the pairing questions; `--no-prompt` accepts make-cli's defaults.
+The token is read only from `MAKE_API_TOKEN` and sent only in the `Authorization: Token …` header. What the deploy does,
+in order:
 
-After any deploy, **commit `src/makecomapp.json`**: the tools write the remote component names into
-`origins[0].idMapping`. Then, in Make, open each custom IML function and run its test (**Run IML test** in VS Code)
-to confirm the functions work in Make's runtime.
+1. Checks that the app exists in the zone (`GET /sdk/apps/{app}/{version}`).
+2. **Connection**: creates it (type `basic`) if it is not paired yet, then sets `api` and `parameters`.
+3. **Functions**: creates each one, then sets its code and test.
+4. **RPCs**: creates each one with the connection, then sets `api` and `parameters`.
+5. **Webhooks**: creates each one (type `web`) with the connection, then sets `api`, `parameters`, `attach`, `detach`,
+   `update` and `scope`.
+6. **Modules**: creates each one with its type (action 4, search 9, instant trigger 10, universal 12), connection,
+   webhook (instant triggers) and action type, then sets `api`, `parameters` (static), `expect` (mappable),
+   `interface`, `samples` and `scope`.
+7. **App**: sets the Base, the module groups and the readme.
+
+Every component it creates is written to `src/makecomapp.json` (`origins[].idMapping`) at once, so a run that stops
+half-way continues where it stopped. Make names connections and webhooks itself (for example `ksef-canvas2`); if Make
+already has an unpaired connection or webhook with the same label, the deploy stops and asks you to pair it by hand
+instead of creating a duplicate. Functions, RPCs and modules keep their local names, and a remote one with the same name
+is paired instead of created. On later runs, paired components are updated in place. A module's type, webhook and
+action type cannot be changed through the API after creation: the deploy prints a "Check:" line if they differ, and
+you change them in Make's web editor.
+
+After any deploy, **commit `src/makecomapp.json`**. Then, in Make, open each custom IML function and run its test.
+
+Read-only checks with Make's CLI (log in with `npx @makehq/cli@1.4.0 login`, or set `MAKE_API_KEY` and `MAKE_ZONE`):
+
+```bash
+npx @makehq/cli@1.4.0 sdk-modules list --app-name <app> --app-version 1
+npx @makehq/cli@1.4.0 sdk-webhooks list --app-name <app>
+npx @makehq/cli@1.4.0 sdk-modules get-section --app-name <app> --app-version 1 --module-name issueDraft --section api
+```
 
 ## Test against the KSeF Canvas test environment
 
@@ -228,5 +235,7 @@ The IML itself is not executed (Make's IML engine is not published), so the firs
 - What answer Make gives KSeF Canvas for a delivery its condition drops (`ping`); Make's default is a 2xx `Accepted`.
 - Whether detach can complete when the key was revoked meanwhile: the API then answers 401 and Make reports the error;
   remove the webhook in KSeF Canvas by hand.
-- `make-cli deploy --no-prompt` defaults for unmapped components (the source shows it skips prompts; the default
-  pairing choice is not documented).
+- The deploy script's request details that Make documents only partly: the webhook type value `web` (Make's API
+  reference does not list the types), the response of webhook creation (the reference shows a `name`, `@makehq/sdk`
+  types do not; the script then finds the new webhook by label), and that `PUT …/webhooks/{name}/update` is accepted
+  (the API reference lists `update`, `@makehq/sdk` does not). A failure stops the deploy with Make's message.
