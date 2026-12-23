@@ -49,7 +49,7 @@ const getArchivedInvoice = {
   key: 'get_archived_invoice',
   noun: 'Archived Invoice',
   display: {
-    label: 'Get Invoice from KSeF Archive',
+    label: 'Get Invoice From KSeF Archive',
     description: 'Gets one of the firm’s invoices in KSeF, sales or purchase, with its parties, amounts, dates and type.',
   },
   operation: {
@@ -64,7 +64,7 @@ const downloadArchivedDocument = {
   key: 'download_archived_document',
   noun: 'Document',
   display: {
-    label: 'Download Document from KSeF Archive',
+    label: 'Download Document From KSeF Archive',
     description: 'Downloads the PDF or the original XML of one of the firm’s invoices in KSeF, as a file for later steps.',
   },
   operation: {
