@@ -1,0 +1,40 @@
+{
+	"source": "ksef_archive",
+	"invoiceId": "a7b8c9d0-e1f2-4a3b-8c4d-5e6f7a8b9c0d",
+	"ksefNumber": "7740001454-20261116-0200B1C2D3E4-F5",
+	"invoiceNumber": "FZ/118/2026",
+	"issueDate": "2026-11-16",
+	"sales": false,
+	"purchase": true,
+	"seller": {
+		"identifierType": "Nip",
+		"identifier": "7740001454",
+		"name": "Dostawca sp. z o.o."
+	},
+	"buyer": {
+		"identifierType": "Nip",
+		"identifier": "1234563218",
+		"name": "Przykładowy Sprzedawca sp. z o.o."
+	},
+	"netGrosz": 50000,
+	"vatGrosz": 11500,
+	"grossGrosz": 61500,
+	"currency": "PLN",
+	"acquisitionDate": "2026-11-16T12:30:00+00:00",
+	"documents": [
+		"xml",
+		"pdf"
+	],
+	"issueId": null,
+	"invoiceType": "Vat",
+	"formCode": "FA (3)",
+	"invoicingMode": "Online",
+	"invoicingDate": "2026-11-16T12:29:40+00:00",
+	"permanentStorageDate": "2026-11-16T12:30:05+00:00",
+	"saleDate": "2026-11-15",
+	"hasAttachment": false,
+	"selfInvoicing": false,
+	"xmlReady": true,
+	"pdfSupported": true,
+	"lastSyncedAt": "2026-11-16T13:00:00+00:00"
+}

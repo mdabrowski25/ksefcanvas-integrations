@@ -1,7 +1,8 @@
 'use strict';
 
-// Hidden polling triggers that fill the dynamic dropdowns (drafts, issues, clients).
+// Hidden polling triggers that fill the dynamic dropdowns (drafts, issues, clients, archived invoices).
 
+const { withId } = require('../creates/archive');
 const samples = require('../lib/samples');
 
 const PAGE_SIZE = 50;
@@ -62,4 +63,30 @@ const clientList = hidden(
   { ...samples.client, label: clientLabel(samples.client) },
 );
 
-module.exports = { clientList, draftList, issueList };
+const archivedInvoiceLabel = (i) => {
+  const party = i.purchase ? i.seller : i.buyer;
+  return [i.purchase ? 'Purchase' : 'Sale', i.invoiceNumber, party && party.name, money(i.grossGrosz, i.currency), i.issueDate]
+    .filter(Boolean)
+    .join(' · ');
+};
+
+const archivedInvoiceItem = (invoice) => ({ ...withId(invoice), label: archivedInvoiceLabel(invoice) });
+
+const archivedInvoiceList = hidden(
+  'archived_invoice_list',
+  'Archived Invoice',
+  'List Archived Invoices',
+  async (z, bundle) => {
+    // The API lists one direction at a time; the dropdown shows both, newest first.
+    const [sales, purchases] = await Promise.all(
+      ['sales', 'purchases'].map((direction) => page(z, bundle, '/v1/archive/invoices', { direction })),
+    );
+    const known = new Set(sales.map((i) => i.invoiceId));
+    return [...sales, ...purchases.filter((i) => !known.has(i.invoiceId))]
+      .sort((a, b) => String(b.issueDate).localeCompare(String(a.issueDate)))
+      .map(archivedInvoiceItem);
+  },
+  archivedInvoiceItem(samples.archivedInvoiceSummary),
+);
+
+module.exports = { archivedInvoiceList, clientList, draftList, issueList };

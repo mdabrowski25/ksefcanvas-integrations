@@ -1,0 +1,28 @@
+[
+	{
+		"url": "/v1/drafts/{{parameters.draftId}}",
+		"method": "GET",
+		"response": {
+			"temp": {
+				"draft": "{{body}}"
+			},
+			"error": {
+				"message": "{{ksefErrorMessage(statusCode, body, get(headers, 'retry-after'), 'invoices:read')}}"
+			}
+		}
+	},
+	{
+		"url": "/v1/drafts/{{parameters.draftId}}",
+		"method": "PUT",
+		"body": {
+			"version": "{{ifempty(parameters.version, temp.draft.version)}}",
+			"data": "{{ksefDraftUpdate(temp.draft, ksefDraftData(parameters), parameters.inputMode)}}"
+		},
+		"response": {
+			"output": "{{body}}",
+			"error": {
+				"message": "{{ksefErrorMessage(statusCode, body, get(headers, 'retry-after'), 'drafts:write')}}"
+			}
+		}
+	}
+]

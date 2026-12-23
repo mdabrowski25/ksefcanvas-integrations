@@ -1,0 +1,10 @@
+{
+	"url": "/v1/archive/invoices/{{parameters.invoiceId}}",
+	"method": "GET",
+	"response": {
+		"output": "{{body}}",
+		"error": {
+			"message": "{{ksefErrorMessage(statusCode, body, get(headers, 'retry-after'), 'archive:read')}}"
+		}
+	}
+}

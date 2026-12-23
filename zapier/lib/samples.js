@@ -10,7 +10,7 @@ const LINE_ID = 'd4e5f6a7-b8c9-4d0e-8f1a-2b3c4d5e6f70';
 const key = {
   prefix: 'kc_live_AbCd',
   name: 'Zapier',
-  scopes: ['invoices:read', 'drafts:write', 'invoices:issue', 'webhooks:write'],
+  scopes: ['invoices:read', 'drafts:write', 'invoices:issue', 'webhooks:write', 'archive:read', 'clients:write'],
   environment: 'live',
   firm: { id: FIRM_ID, name: 'Przykładowa Firma sp. z o.o.', nip: '5252248481' },
 };
@@ -126,6 +126,7 @@ const client = {
   countryCode: 'PL',
   detailsJson: null,
   isArchived: false,
+  version: 1,
   createdAt: '2026-10-01T10:00:00+00:00',
   updatedAt: '2026-10-01T10:00:00+00:00',
 };
@@ -142,6 +143,40 @@ const product = {
   isArchived: false,
   createdAt: '2026-10-01T10:00:00+00:00',
   updatedAt: '2026-10-01T10:00:00+00:00',
+};
+
+const archivedInvoiceSummary = {
+  source: 'ksef_archive',
+  invoiceId: 'a7b8c9d0-e1f2-4a3b-8c4d-5e6f7a8b9c0d',
+  ksefNumber: '7740001454-20261116-0200B1C2D3E4-F5',
+  invoiceNumber: 'FZ/118/2026',
+  issueDate: '2026-11-16',
+  sales: false,
+  purchase: true,
+  seller: { identifierType: 'Nip', identifier: '7740001454', name: 'Dostawca sp. z o.o.' },
+  buyer: { identifierType: 'Nip', identifier: '5252248481', name: 'Przykładowa Firma sp. z o.o.' },
+  netGrosz: 50000,
+  vatGrosz: 11500,
+  grossGrosz: 61500,
+  currency: 'PLN',
+  acquisitionDate: '2026-11-16T12:30:00+00:00',
+  documents: ['xml', 'pdf'],
+  issueId: null,
+};
+
+const archivedInvoice = {
+  ...archivedInvoiceSummary,
+  invoiceType: 'Vat',
+  formCode: 'FA (3)',
+  invoicingMode: 'Online',
+  invoicingDate: '2026-11-16T12:29:40+00:00',
+  permanentStorageDate: '2026-11-16T12:30:05+00:00',
+  saleDate: '2026-11-15',
+  hasAttachment: false,
+  selfInvoicing: false,
+  xmlReady: true,
+  pdfSupported: true,
+  lastSyncedAt: '2026-11-16T13:00:00+00:00',
 };
 
 // One trigger item: the event's data, the event's envelope fields and the full issue.
@@ -161,6 +196,8 @@ const triggerItem = (event, fullIssue) => ({
 });
 
 module.exports = {
+  archivedInvoice,
+  archivedInvoiceSummary,
   client,
   draft,
   draftSummary,

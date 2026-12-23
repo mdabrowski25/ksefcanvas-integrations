@@ -1,0 +1,35 @@
+[
+	{
+		"url": "/v1/archive/invoices/{{parameters.invoiceId}}",
+		"method": "GET",
+		"response": {
+			"temp": {
+				"ksefNumber": "{{body.ksefNumber}}",
+				"invoiceNumber": "{{body.invoiceNumber}}"
+			},
+			"error": {
+				"message": "{{ksefErrorMessage(statusCode, body, get(headers, 'retry-after'), 'archive:read')}}"
+			}
+		}
+	},
+	{
+		"url": "/v1/archive/invoices/{{parameters.invoiceId}}/{{parameters.documentType}}",
+		"method": "GET",
+		"response": {
+			"type": {
+				"200": "binary",
+				"*": "json"
+			},
+			"output": {
+				"fileName": "{{ksefFileName(temp.ksefNumber, parameters.documentType, parameters.invoiceId)}}",
+				"data": "{{body}}",
+				"invoiceNumber": "{{temp.invoiceNumber}}",
+				"ksefNumber": "{{temp.ksefNumber}}",
+				"documentType": "{{parameters.documentType}}"
+			},
+			"error": {
+				"message": "{{ksefErrorMessage(statusCode, body, get(headers, 'retry-after'), 'archive:read')}}"
+			}
+		}
+	}
+]

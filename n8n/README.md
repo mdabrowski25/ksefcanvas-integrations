@@ -3,7 +3,8 @@
 n8n nodes for [KSeF Canvas](https://ksefcanvas.pl): create invoice drafts, issue them in KSeF (Krajowy System
 e-Faktur, the Polish national e-invoicing system) and start workflows when KSeF accepts or rejects an invoice.
 
-- **KSeF Canvas** (action node): drafts, issuing, invoice status and documents, saved clients and products.
+- **KSeF Canvas** (action node): drafts, issuing, invoice status and documents, the KSeF archive (sales and purchase
+  invoices), saved clients and products.
 - **KSeF Canvas Trigger**: *Invoice Accepted in KSeF* and *Invoice Rejected by KSeF*, delivered instantly through
   signed webhooks.
 
@@ -17,30 +18,38 @@ In n8n, open **Settings → Community Nodes → Install** and enter `n8n-nodes-k
 
 ## Credentials
 
-1. In KSeF Canvas, the firm owner opens **Ustawienia → Integracje → API** and creates a key. The API is available on the
-   Studio and Firma plans.
+1. In KSeF Canvas, the firm owner opens **Integracje → API** and creates a key. The API is available on the Studio and
+   Firma plans.
 2. Pick the scopes the workflow needs:
    - `invoices:read`: drafts, invoice status and documents, clients and products;
-   - `drafts:write`: create, validate and preview drafts;
+   - `drafts:write`: create, update, validate and preview drafts;
    - `invoices:issue`: issue invoices in KSeF (irreversible, never preselected);
+   - `clients:write`: create and update clients, together with `invoices:read` (never preselected);
+   - `archive:read`: the KSeF archive, with every sales and purchase invoice of the firm in KSeF (never preselected);
    - `webhooks:write`: needed by the KSeF Canvas Trigger to register its webhook.
 3. In n8n, create a **KSeF Canvas API** credential with the key and its environment:
    - **Production**: `api.ksefcanvas.pl` with production KSeF, keys `kc_live_…`;
    - **Test**: `staging-api.ksefcanvas.pl` with KSeF Test (invoices have no legal effect), keys `kc_test_…`.
 
-The credential test calls `GET /v1/key`.
+The credential test calls `GET /v1/key`. A key keeps the scopes it was created with: to use a new scope, create a new key.
 
 ## Operations
 
 | Resource | Operation | What it does |
 | --- | --- | --- |
 | Draft | Create | Creates a draft from fields (buyer, payment method, line items, dates) or from the API's JSON. Nothing is sent to KSeF. |
+| Draft | Update | Changes the given fields of a draft that is not issued yet; everything else in it stays. |
 | Draft | Get / Get Many | Reads a draft with its lines, totals and version, or lists drafts not issued yet. |
 | Draft | Validate | Runs the same checks as the KSeF Canvas editor and returns the issues and totals. |
 | Draft | Preview PDF | Renders the PDF exactly as it would be issued, as binary data. |
 | Draft | Issue in KSeF | Issues the draft. Optionally waits for the KSeF result. **Irreversible.** |
-| Invoice | Get Status / Get Many | Reads the status of an issued invoice (Queued → Submitting → Processing → Accepted, Rejected or ManualReview) with its KSeF number. |
+| Invoice | Get Status / Get Many | Reads the status of an issued invoice (Queued → Submitting → Processing → Accepted, Rejected, ManualReview or OutsideKsef) with its KSeF number. |
 | Invoice | Download Document | Downloads the invoice PDF (with the KSeF number and QR code), its FA(3) XML or the UPO, as binary data. |
+| Archived Invoice | Get Many | Searches the firm's invoices in KSeF, sales or purchases, by the other party, NIP, number or issue date. Also finds invoices issued in another program. |
+| Archived Invoice | Get | Reads one invoice of the archive with its parties, amounts, dates and type. |
+| Archived Invoice | Download Document | Downloads the PDF or the original XML of an archived invoice, as binary data. |
+| Client | Create | Saves a new client (kontrahent). A NIP that is already saved is refused. |
+| Client | Update | Changes the given fields of a saved client; everything else stays. |
 | Client | Get / Get Many | Reads or searches saved clients (kontrahenci) by name or NIP. |
 | Product | Get / Get Many | Reads or searches saved products by name or PKWiU. |
 
@@ -52,6 +61,27 @@ The credential test calls `GET /v1/key`.
 - Dates are `YYYY-MM-DD` (an ISO date-time also works). Issue and supply dates default to today in Polish time.
 - Seller details come from the firm's profile and the invoice number is assigned when the invoice is issued.
 - **Draft Input → JSON** sends the API's draft object unchanged for advanced fields (amounts in grosz).
+
+### Updating drafts and clients
+
+- The API replaces a whole record, so the node reads it first, puts your fields over it and sends it back with the version it
+  read. If someone changes the record in between, the update is refused and nothing changes.
+- A field that is not added, or is left empty, keeps its saved value. To clear a draft field, use **Draft Input → JSON** with
+  `null`, for example `{"paymentDate": null}`.
+- **Draft Version** or **Client Version** `0` updates the current version. Give the version you checked in an earlier step to
+  have the update refused when the record changed after it.
+- **Line Items** replace all lines of the draft. If the saved lines have details these fields cannot carry, such as a GTU code
+  entered in the app, the node stops and names them instead of dropping them.
+- Drafts made from a Stripe sale or an order can only be changed in the app.
+
+### KSeF archive
+
+- KSeF Canvas copies the firm's invoices from KSeF in the background, so a new one can appear with a delay. The archive is
+  read-only.
+- `invoiceId` is the archive's own ID. Invoices issued through KSeF Canvas also have an `issueId`, which the *Invoice*
+  operations use.
+- Until an invoice has been downloaded, its documents answer `document_not_ready`. A few kinds of documents have no PDF
+  (`ksef_visualization_unsupported`): download the XML.
 
 ### Issuing safely
 
@@ -76,7 +106,7 @@ Requirements:
   private networks. On a self-hosted instance, set `WEBHOOK_URL` to the public address.
 - The key needs the `webhooks:write` scope, and `invoices:read` for **Include Invoice Status**.
 - A firm can have at most 3 webhooks, counting the ones added in the app. Remove unused ones in
-  **Ustawienia → Integracje → API**, where webhooks added by n8n are marked as added by an API key.
+  **Integracje → API**, where webhooks added by n8n are marked as added by an API key.
 
 ## Example workflows
 
@@ -85,6 +115,8 @@ Requirements:
   e-mail the PDF to the buyer.
 - **File accepted invoices.** KSeF Canvas Trigger (*Invoice Accepted in KSeF*) → *Download Document* (PDF and UPO) →
   Google Drive *Upload*.
+- **File supplier invoices.** Schedule → KSeF Canvas *Archived Invoice → Get Many* (Purchases, *Issue Date From* set to a few
+  days ago) → Remove Duplicates (by `ksefNumber`, across executions) → *Download Document* (PDF) → Google Drive *Upload*.
 - **Alert on rejections.** KSeF Canvas Trigger (*Invoice Rejected by KSeF*) → Slack or e-mail with `rejection.message`.
 
 ## Errors

@@ -31,6 +31,8 @@ export interface ApiResponse {
 }
 
 export interface RequestOptions {
+	/** Error summaries that fit this request better than the general ones, by code. */
+	summaries?: Record<string, string>;
 	body?: IDataObject;
 	qs?: IDataObject;
 	headers?: IDataObject;
@@ -71,13 +73,23 @@ const SUMMARIES: Record<string, string> = {
 	document_not_ready: 'The document is not ready yet: KSeF has not accepted the invoice',
 	resource_conflict:
 		'The draft changed since it was read, or the idempotency key was already used for another draft or version',
-	stripe_sale_draft: 'Drafts made from Stripe sales are issued in the KSeF Canvas app, not through the API',
+	stripe_sale_draft: 'Drafts made from Stripe sales are changed and issued in the KSeF Canvas app, not through the API',
+	order_draft: 'Drafts made from orders are changed and issued in the KSeF Canvas app, not through the API',
+	automation_draft: 'Drafts made by an automation in KSeF Canvas are issued in the app, not through the API',
+	client_version_conflict: 'The client changed since it was read: read it again and repeat the update',
+	client_archived: 'The client was removed from the client list in KSeF Canvas',
+	duplicate_nip: 'A saved client already has this NIP',
+	ksef_visualization_unsupported: 'KSeF Canvas cannot make a PDF of this kind of document: download the XML instead',
+	fa3_schema_invalid: 'The invoice does not match the FA(3) schema',
+	workspace_busy: 'Another operation is running for this firm and nothing was done: try again in a few seconds',
+	operation_interrupted:
+		'The operation was interrupted: check the current state in KSeF Canvas before you repeat it',
 	idempotency_key_required: 'An idempotency key is required to issue an invoice',
 	idempotency_key_invalid: 'The idempotency key may have 1–64 letters, digits, dots, underscores, colons or dashes',
 	validation_failed: 'KSeF Canvas did not accept the data',
 	invalid_request: 'KSeF Canvas could not read the request',
 	webhook_limit_reached:
-		'The firm already has 3 webhooks, the KSeF Canvas limit. Remove an unused one in KSeF Canvas under Ustawienia → Integracje → API',
+		'The firm already has 3 webhooks, the KSeF Canvas limit. Remove an unused one in KSeF Canvas under Integracje → API',
 	rate_limited: 'Too many requests to KSeF Canvas',
 	operation_paused: 'KSeF Canvas paused this operation for the moment',
 	dispatch_disabled: 'Sending invoices to KSeF is switched off for this firm',
@@ -117,7 +129,7 @@ export async function ksefCanvasApiRequest(
 		request,
 	)) as ApiResponse;
 	if (response.statusCode === 404 && options.allowNotFound) return response;
-	if (response.statusCode >= 400) throw toApiError(this, response, options.itemIndex);
+	if (response.statusCode >= 400) throw toApiError(this, response, options.itemIndex, options.summaries);
 	return response;
 }
 
@@ -164,10 +176,11 @@ export function toApiError(
 	context: KsefCanvasContext,
 	response: ApiResponse,
 	itemIndex?: number,
+	summaries: Record<string, string> = {},
 ): NodeApiError {
 	const problem = parseProblem(response.body);
 	const code = problem.code ?? `http_${response.statusCode}`;
-	const summary = SUMMARIES[code] ?? 'KSeF Canvas API error';
+	const summary = summaries[code] ?? SUMMARIES[code] ?? 'KSeF Canvas API error';
 	const retryAfter = response.headers?.['retry-after'];
 	const description = [
 		problem.detail,
@@ -258,8 +271,8 @@ export interface DraftFieldsInput {
 	notes?: string;
 }
 
-/** Builds the API's draft `data` from the node's fields, sending only what the user filled in. */
-export function buildDraftData(input: DraftFieldsInput): IDataObject {
+/** The API form of the draft fields the user filled in, without line items. */
+function draftFields(input: DraftFieldsInput): IDataObject {
 	const data: IDataObject = {};
 	const text = (key: keyof DraftFieldsInput, value: unknown) => {
 		if (typeof value === 'string' && value.trim() !== '') data[key] = value.trim();
@@ -277,7 +290,11 @@ export function buildDraftData(input: DraftFieldsInput): IDataObject {
 	text('bankAccount', input.bankAccount);
 	if (input.currency && input.currency.trim() !== '') data.currency = input.currency.trim().toUpperCase();
 	text('notes', input.notes);
-	data.lines = (input.lineItems ?? []).map((line, index) => {
+	return data;
+}
+
+function draftLines(lineItems: LineItemInput[]): IDataObject[] {
+	return lineItems.map((line, index) => {
 		const position = `Line ${index + 1}`;
 		if (!line.name || String(line.name).trim() === '') throw new Error(`${position}: Name is required`);
 		const vatRate = Number(line.vatRate ?? 23);
@@ -292,7 +309,123 @@ export function buildDraftData(input: DraftFieldsInput): IDataObject {
 			pkwiu: line.pkwiu && String(line.pkwiu).trim() !== '' ? String(line.pkwiu).trim() : null,
 		};
 	});
+}
+
+/** Builds the API's draft `data` from the node's fields, sending only what the user filled in. */
+export function buildDraftData(input: DraftFieldsInput): IDataObject {
+	return { ...draftFields(input), lines: draftLines(input.lineItems ?? []) };
+}
+
+/** The changes of an update: like buildDraftData, but without `lines` when no line items were added. */
+export function buildDraftChanges(input: DraftFieldsInput): IDataObject {
+	const lineItems = input.lineItems ?? [];
+	return lineItems.length > 0 ? buildDraftData(input) : draftFields(input);
+}
+
+const DRAFT_FIELDS = [
+	'invoiceNumber',
+	'sellerName',
+	'sellerNip',
+	'sellerAddress',
+	'buyerName',
+	'buyerNip',
+	'buyerAddress',
+	'issueDate',
+	'supplyDate',
+	'paymentDate',
+	'paymentMethod',
+	'bankAccount',
+	'currency',
+	'notes',
+	'ksefOptionsJson',
+];
+const LINE_FIELDS = ['name', 'quantity', 'unit', 'netUnitPriceGrosz', 'discountPercent', 'vatRate', 'pkwiu'];
+// Line options that repeat the line itself; anything else with a value is a detail the Line Items fields do not have.
+const REPEATED_LINE_OPTIONS = ['clientId', 'vatCode', 'pkwiu'];
+const ADDRESS_OPTIONS = ['address', 'addressLine2', 'postalCode', 'city', 'gln'];
+
+const asObject = (value: unknown): IDataObject | undefined =>
+	value && typeof value === 'object' && !Array.isArray(value) ? (value as IDataObject) : undefined;
+
+function pick(source: IDataObject, fields: string[]): IDataObject {
+	return Object.fromEntries(fields.map((field) => [field, source[field] ?? null]));
+}
+
+/**
+ * The whole draft to send back: the saved one with the changes put over it, because the API clears what an update leaves
+ * out. Rules and shared test cases: docs/DESIGN.md, "Update draft", and docs/draft-update-cases.json.
+ */
+export function mergeDraftData(saved: IDataObject, changes: IDataObject): IDataObject {
+	const savedLines = (Array.isArray(saved.lines) ? saved.lines : []) as IDataObject[];
+	const data: IDataObject = {
+		...pick(saved, DRAFT_FIELDS),
+		lines: savedLines.map((line) => pick(line, LINE_FIELDS)),
+		...changes,
+	};
+	if ('ksefOptionsJson' in changes) return data;
+
+	let options: IDataObject | undefined;
+	try {
+		options = asObject(JSON.parse(String(saved.ksefOptionsJson || '{}')));
+	} catch {
+		// Options that cannot be read go back as they are; the API checks them.
+	}
+	if (!options) return data;
+
+	const before = JSON.stringify(options);
+	const changed = (field: string, normalize: (value: unknown) => string) =>
+		field in changes && normalize(changes[field]) !== normalize(saved[field]);
+	const plain = (value: unknown) => String(value ?? '').trim();
+
+	const parties = asObject(options.parties);
+	for (const side of ['seller', 'buyer']) {
+		const party = parties && asObject(parties[side]);
+		if (!parties || !party) continue;
+		// The invoice takes the address and the tax ID type from here first, so they must not outlive the fields they repeat.
+		if (changed(`${side}Nip`, cleanNip)) delete parties[side];
+		else if (changed(`${side}Address`, plain)) for (const field of ADDRESS_OPTIONS) delete party[field];
+	}
+	if (changed('currency', plain)) delete options.currency;
+	if (changes.supplyDate && options.saleDateMode && options.saleDateMode !== 'date') options.saleDateMode = 'date';
+	if ('lines' in changes) {
+		const instead = 'Change the lines in KSeF Canvas, or send lines and ksefOptionsJson in Draft Data (JSON).';
+		if (options.calculation === 'gross') {
+			throw new Error(`The draft counts VAT from gross prices, which the Line Items fields cannot carry. ${instead}`);
+		}
+		const lineOptions = (Array.isArray(options.lineOptions) ? options.lineOptions : []) as unknown[];
+		const details = new Set<string>();
+		for (const entry of lineOptions) {
+			for (const [field, value] of Object.entries(asObject(entry) ?? {})) {
+				if (value && !REPEATED_LINE_OPTIONS.includes(field)) details.add(field);
+			}
+		}
+		if (details.size > 0) {
+			throw new Error(
+				`The draft's saved line items have details that the Line Items fields cannot carry (${[...details].sort().join(', ')}). ${instead}`,
+			);
+		}
+		delete options.lineOptions;
+	}
+	const after = JSON.stringify(options);
+	if (after !== before) data.ksefOptionsJson = after;
 	return data;
+}
+
+const CLIENT_FIELDS = ['name', 'nip', 'address', 'postalCode', 'city', 'countryCode'];
+
+/** The client fields the user filled in, in API form. */
+export function buildClientFields(input: IDataObject): IDataObject {
+	const data: IDataObject = {};
+	for (const field of CLIENT_FIELDS) {
+		const value = field === 'nip' ? cleanNip(input[field]) : String(input[field] ?? '').trim();
+		if (value !== '') data[field] = field === 'countryCode' ? value.toUpperCase() : value;
+	}
+	return data;
+}
+
+/** The whole client to send back: the API clears every field an update leaves out. */
+export function mergeClientFields(saved: IDataObject, changes: IDataObject): IDataObject {
+	return { ...pick(saved, [...CLIENT_FIELDS, 'detailsJson']), ...changes };
 }
 
 /** The file name a document gets: from the invoice number, else Content-Disposition, else the issue id. */
@@ -320,4 +453,4 @@ export function documentFileName(
 
 export const IDEMPOTENCY_KEY = /^[A-Za-z0-9._:-]{1,64}$/;
 
-export const FINAL_STATES = ['Accepted', 'Rejected', 'ManualReview'];
+export const FINAL_STATES = ['Accepted', 'Rejected', 'ManualReview', 'OutsideKsef'];

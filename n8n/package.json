@@ -1,6 +1,6 @@
 {
 	"name": "n8n-nodes-ksefcanvas",
-	"version": "0.1.0",
+	"version": "0.2.0",
 	"description": "n8n nodes for KSeF Canvas: create invoice drafts, issue them in KSeF (the Polish national e-invoicing system) and react when KSeF accepts or rejects an invoice.",
 	"license": "MIT",
 	"homepage": "https://github.com/mdabrowski25/ksefcanvas-integrations/tree/main/n8n#readme",

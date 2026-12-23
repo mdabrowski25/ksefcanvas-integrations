@@ -6,28 +6,37 @@ public API v1 (`../docs/openapi-v1.json`); the feature set, labels and rules are
 
 ## What it does
 
-Connection: an API key (`kc_live_…`, created in KSeF Canvas under *Ustawienia → Integracje → API*). Zapier publishes only
-integrations that use production endpoints, so the app always talks to `https://api.ksefcanvas.pl` (production KSeF) and
-asks for no environment. A private development version can be pointed at the test environment
-(`https://staging-api.ksefcanvas.pl`, KSeF Test, no legal effect) with the `KSEFCANVAS_ENVIRONMENT=test` environment
-variable (below). The connection test is `GET /v1/key`; the connection is labelled `<firm name> (<NIP>)`, with ` [Test]`
-for test keys.
+Connection: an API key (`kc_live_…`, created in KSeF Canvas under *Integracje → API*). Zapier publishes only integrations
+that use production endpoints, so the app always talks to `https://api.ksefcanvas.pl` (production KSeF) and asks for no
+environment. A private development version can be pointed at the test environment (`https://staging-api.ksefcanvas.pl`, KSeF
+Test, no legal effect) with the `KSEFCANVAS_ENVIRONMENT=test` environment variable (below). The connection test is
+`GET /v1/key`; the connection is labelled `<firm name> (<NIP>)`, with ` [Test]` for test keys.
 
 | Type | Key | Label | API |
 | --- | --- | --- | --- |
 | Instant trigger | `invoice_accepted` | Invoice Accepted in KSeF | REST hook, event `invoice.accepted` |
 | Instant trigger (hidden) | `invoice_rejected` | Invoice Rejected by KSeF | REST hook, event `invoice.rejected` |
 | Action | `create_draft` | Create Draft | `POST /v1/drafts` |
+| Action | `update_draft` | Update Draft | `PUT /v1/drafts/{id}` |
 | Action | `get_draft` | Get Draft | `GET /v1/drafts/{id}` |
 | Action | `validate_draft` | Validate Draft | `POST /v1/drafts/{id}/validate` |
 | Action | `preview_draft` | Preview Draft PDF | `POST /v1/drafts/{id}/preview` (file) |
 | Action | `issue_draft` | Issue Invoice in KSeF | `POST /v1/drafts/{id}/issue` |
 | Action | `get_issue` | Get Issue Status | `GET /v1/issues/{id}` |
 | Action | `download_document` | Download Invoice Document | `GET /v1/issues/{id}/pdf`, `/xml`, `/upo` (file) |
+| Action | `create_client` | Create Client | `POST /v1/clients` |
+| Action | `update_client` | Update Client | `PUT /v1/clients/{id}` |
+| Action | `get_archived_invoice` | Get Invoice from KSeF Archive | `GET /v1/archive/invoices/{id}` |
+| Action | `download_archived_document` | Download Document from KSeF Archive | `GET /v1/archive/invoices/{id}/pdf`, `/xml` (file) |
 | Search | `find_client` | Find Client | `GET /v1/clients?q=` |
 | Search | `find_product` | Find Product | `GET /v1/products?q=` |
 | Search | `find_issue` | Find Issued Invoice | `GET /v1/issues/{id}` (404 = not found) |
-| Hidden trigger | `draft_list`, `issue_list`, `client_list` | dropdowns | `GET /v1/drafts`, `/v1/issues`, `/v1/clients` |
+| Search | `find_archived_invoice` | Find Invoice in KSeF Archive | `GET /v1/archive/invoices` |
+| Hidden trigger | `draft_list`, `issue_list`, `client_list`, `archived_invoice_list` | dropdowns | `GET /v1/drafts`, `/v1/issues`, `/v1/clients`, `/v1/archive/invoices` |
+
+A key needs the scopes of the actions a Zap uses: `invoices:read` for reading, `drafts:write` for drafts, `invoices:issue` for
+issuing, `webhooks:write` for the triggers, `clients:write` for saving clients (with `invoices:read`) and `archive:read` for the
+KSeF archive. A key keeps the scopes it was created with, so a new scope needs a new key.
 
 *Invoice Rejected by KSeF* is hidden from version 1.0.1. Zapier's review requires a successful live run for every visible
 trigger, and KSeF Canvas validates each draft before sending it, so a rejection cannot be produced on purpose. Zaps that
@@ -52,13 +61,21 @@ How it behaves:
   (quantity 1, unit `szt.`, VAT 23%, discount 0) are applied here because the API does not default them. Line items are a
   Zapier line-item group, so they can be mapped from another app's line items. *Saved Client* fills the buyer from a
   client saved in KSeF Canvas. *Draft Data (JSON)* sends a raw API `data` object instead of the form.
+- **Update Draft** and **Update Client** read the saved record, put the filled-in fields over it and send all of it back with
+  the version read (or the version given), because the API clears what an update leaves out. An empty field keeps its saved
+  value; in Draft Data (JSON) `null` clears a field. When someone changed the record in between, the API refuses the update
+  (`resource_conflict`, `client_version_conflict`). New line items replace all saved lines; if a saved line has a detail the form
+  cannot carry (for example a GTU code), the step stops and names it. The rules are in `../docs/DESIGN.md`, "Update draft".
+- **KSeF archive** actions read KSeF Canvas's copy of the firm's invoices in KSeF, sales and purchases, also those issued in
+  another program. It is filled in the background, so a new invoice can appear with a delay. `id` (the API's `invoiceId`) is not
+  an issue ID.
 - **Issue Invoice in KSeF** reads the draft's current version when none is given and sends `Idempotency-Key:
   <draftId>:<version>` unless the user sets one. If the draft it reads is already issued (`Queued`, `Submitting`,
-  `Processing`, `Accepted` or `ManualReview`, for example when Zapier retries the step), it does not call issue again: it
+  `Processing`, `Accepted`, `ManualReview` or `OutsideKsef`, for example when Zapier retries the step), it does not call issue again: it
   finds the draft's newest issue in `GET /v1/issues` (100 per page, up to 5 pages) and returns it with `replay: true,
   alreadyIssued: true`. A `Rejected` draft is issued again normally.
 - **Files** (preview, PDF, XML, UPO) are stored with `z.stashFile`, named `FV_2026_11_0042.pdf`, `FV_2026_11_0042.xml` or
-  `UPO-FV_2026_11_0042.xml`.
+  `UPO-FV_2026_11_0042.xml`; archived documents are named after the KSeF number.
 - **Errors**: `application/problem+json` becomes an English summary with the API's stable `code`, the `errors[]` fields
   and their codes (422) and the trace id. Zapier requires English error messages, so the API's Polish `detail` and
   `errors[].message` are not shown; the trace id finds them in KSeF Canvas support. 401 becomes an expired-auth error (reconnect, no refresh), 429 a
@@ -84,8 +101,7 @@ but uploads the app definition to Zapier; run it when you are ready to share the
 
 ## Try it against the test environment
 
-Use a `kc_test_…` key from staging (`https://staging-app.ksefcanvas.pl`, *Ustawienia → Integracje → API*), never a live
-key. Invoices issued there go to KSeF Test and have no legal effect. `zapier-platform invoke` runs the code locally without
+Use a `kc_test_…` key from staging (`https://staging-app.ksefcanvas.pl`, *Integracje → API*), never a live key. Invoices issued there go to KSeF Test and have no legal effect. `zapier-platform invoke` runs the code locally without
 publishing anything. Put the auth data in `zapier/.env` (git-ignored):
 
 ```dotenv
@@ -104,6 +120,8 @@ npx zapier-platform-cli@19.3.0 invoke create create_draft --non-interactive -i @
 npx zapier-platform-cli@19.3.0 invoke create validate_draft -i '{"draftId":"<draft id>"}'
 npx zapier-platform-cli@19.3.0 invoke create issue_draft -i '{"draftId":"<draft id>"}'
 npx zapier-platform-cli@19.3.0 invoke create get_issue -i '{"issueId":"<issue id>"}'
+npx zapier-platform-cli@19.3.0 invoke create update_draft --non-interactive -i '{"draftId":"<draft id>","notes":"Dziękujemy"}'
+npx zapier-platform-cli@19.3.0 invoke search find_archived_invoice -i '{"direction":"purchases"}'
 ```
 
 with, for example, `draft.json`:
@@ -133,7 +151,7 @@ These steps need the owner's Zapier account and publish to Zapier; nothing in th
    `~/.zapierrc`.
 2. `npx zapier-platform-cli@19.3.0 register "KSeF Canvas" -D "KSeF Canvas is a Polish e-invoicing service that issues invoices through KSeF." -u https://ksefcanvas.pl -a private -r employee -c invoices`.
    This creates the integration and writes `.zapierapprc` (its id); commit that file.
-3. `npx zapier-platform-cli@19.3.0 push` builds and uploads the version in `package.json` (now `1.0.1`). Bump the version for
+3. `npx zapier-platform-cli@19.3.0 push` builds and uploads the version in `package.json` (now `1.1.0`). Bump the version for
    every later push that users already have; `zapier-platform promote <version>` makes a version the default and
    `zapier-platform migrate <from> <to>` moves existing users.
 4. Test every trigger, action and search in a real Zap (Zapier's review requires each one to have a successful run) and

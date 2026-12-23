@@ -82,6 +82,9 @@ export function loadDesign() {
 	const connection = byHeading('Connection (credentials)')[0];
 	const triggers = byHeading('Triggers (instant, REST hooks)')[0];
 	const draftFields = byHeading('Create draft fields')[0];
+	const clientFields = byHeading('Client fields')[0];
+	const archiveFields = byHeading('KSeF archive')[0];
+	if (!clientFields || !archiveFields) throw new Error('DESIGN.md client or archive tables not found');
 	if (!actions || !searches || !connection || !triggers || !draftFields) throw new Error('DESIGN.md tables not found');
 
 	const helpOf = (notes) => notes.match(/Help: "([^"]+)"/)?.[1];
@@ -102,6 +105,8 @@ export function loadDesign() {
 		triggers: triggers.rows.map(([key, label, event]) => ({ key: strip(key), label, event: strip(event) })),
 		actions: actions.rows.map(([key, label, call]) => ({ key: strip(key), label, call })),
 		searches: searches.rows.map(([key, label, call]) => ({ key: strip(key), label, call })),
+		clientFields: clientFields.rows.map(([field, label, notes]) => ({ field: strip(field), label, notes })),
+		archiveFields: archiveFields.rows.map(([field, label, notes]) => ({ field: strip(field), label, notes })),
 		draftFields: draftFields.rows.map(([field, label, notes]) => ({ field: strip(field), label, notes })),
 		paymentMethods: optionList(paragraph(md, 'Payment methods (`paymentMethod`):')),
 		vatRates: optionList(paragraph(md, 'VAT rates (`vatRate`):')),

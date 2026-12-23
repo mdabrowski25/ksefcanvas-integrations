@@ -10,18 +10,23 @@ The contract is [openapi-v1.json](openapi-v1.json) (a copy of `GET https://api.k
   `https://staging-api.ksefcanvas.pl` (KSeF Test, keys `kc_test_…`; invoices there have no legal effect). A key works only in
   its own environment, so every connection asks for the environment and defaults to production.
 - **Auth.** Send `Authorization: Bearer <key>`. The firm owner creates keys in KSeF Canvas under
-  *Ustawienia → Integracje → API*. A key belongs to exactly one firm. `GET /v1/key` is the connection test; it returns the
+  *Integracje → API*. A key belongs to exactly one firm. `GET /v1/key` is the connection test; it returns the
   firm's name and NIP, the environment and the key's scopes.
 - **Scopes.** `invoices:read` (drafts, issues, documents, clients, products), `drafts:write` (create, update, validate,
-  preview), `invoices:issue` (send to KSeF), `webhooks:write` (register and remove webhooks, needed by the triggers together with `invoices:read`, which they use to add the invoice status).
-  A call outside the key's scopes gets `403 insufficient_scope`: say which scope is missing.
+  preview), `invoices:issue` (send to KSeF), `clients:write` (create and update saved clients), `archive:read` (the KSeF
+  archive: every invoice of the firm in KSeF, sales and purchases), `webhooks:write` (register and remove webhooks, needed by
+  the triggers together with `invoices:read`, which they use to add the invoice status). `invoices:issue`, `clients:write`
+  and `archive:read` are never preselected in KSeF Canvas. A key keeps the scopes it was created with: a new scope needs a new
+  key. A call outside the key's scopes gets `403 insufficient_scope`: say which scope is missing.
 - **Errors.** `application/problem+json` with `status`, `title`, `detail` (Polish, human-readable), `code` (stable) and,
   for 422, `errors[]` of `{code, field, message}`. Show `detail` and `code` (and the `errors[]` messages) to the user.
   Branch on `code` only. 429 `rate_limited` comes with `Retry-After` in seconds.
 - **Limits.** 120 requests a minute per key, 300 per firm, 30 issue calls a minute per firm.
 - **Money and dates.** Amounts are integers in grosz (1 PLN = 100 grosz). Dates are `YYYY-MM-DD` in Polish time.
-- **States.** An issue goes `Queued → Submitting → Processing → Accepted | Rejected | ManualReview`.
-  Treat unknown states as not final.
+- **States.** An issue goes `Queued → Submitting → Processing → Accepted | Rejected | ManualReview`. `OutsideKsef` is also
+  final: an invoice issued without KSeF during a total failure (awaria całkowita). Treat unknown states as not final.
+- **Versions.** Drafts and clients carry a `version`. An update sends the version it read; when the record changed since, the
+  API answers `409 resource_conflict` (draft) or `409 client_version_conflict` (client) and changes nothing.
 
 ## Common feature set
 
@@ -34,7 +39,7 @@ help texts on every platform. The API's own error `detail` is Polish: show it as
 
 | Field | Label | Notes |
 | --- | --- | --- |
-| apiKey | API Key | Secret. Help: "Create a key in KSeF Canvas under Ustawienia → Integracje → API. Triggers need the webhooks:write and invoices:read scopes; issuing invoices needs invoices:issue." |
+| apiKey | API Key | Secret. Help: "Create a key in KSeF Canvas under Integracje → API. Triggers need the webhooks:write and invoices:read scopes; issuing invoices needs invoices:issue; the KSeF archive needs archive:read; saving clients needs clients:write." |
 | environment | Environment | `live` "Production" (default) → `https://api.ksefcanvas.pl`; `test` "Test (KSeF Test, no legal effect)" → `https://staging-api.ksefcanvas.pl` |
 
 **Zapier exception.** Zapier publishes only integrations that use production endpoints, and needs every error message in
@@ -82,12 +87,17 @@ n8n and Make show it.
 | Key | Label | Call |
 | --- | --- | --- |
 | createDraft | Create Draft | `POST /v1/drafts` |
+| updateDraft | Update Draft | `PUT /v1/drafts/{id}` |
 | getDraft | Get Draft | `GET /v1/drafts/{id}` |
 | validateDraft | Validate Draft | `POST /v1/drafts/{id}/validate` |
 | previewDraft | Preview Draft PDF | `POST /v1/drafts/{id}/preview` (binary PDF) |
 | issueDraft | Issue Invoice in KSeF | `POST /v1/drafts/{id}/issue` |
 | getIssue | Get Issue Status | `GET /v1/issues/{id}` |
 | downloadDocument | Download Invoice Document | `GET /v1/issues/{id}/pdf`, `/xml` or `/upo` (binary) |
+| createClient | Create Client | `POST /v1/clients` |
+| updateClient | Update Client | `PUT /v1/clients/{id}` |
+| getArchivedInvoice | Get Invoice from KSeF Archive | `GET /v1/archive/invoices/{id}` |
+| downloadArchivedDocument | Download Document from KSeF Archive | `GET /v1/archive/invoices/{id}/pdf` or `/xml` (binary) |
 
 Searches (where the platform has them) or list actions:
 
@@ -97,8 +107,10 @@ Searches (where the platform has them) or list actions:
 | findProduct | Find Product | `GET /v1/products?q=` |
 | listDrafts | List Drafts | `GET /v1/drafts` |
 | listIssues | List Issued Invoices | `GET /v1/issues` |
+| findArchivedInvoice | Find Invoice in KSeF Archive | `GET /v1/archive/invoices` |
 
 List endpoints are paged (`page`, `pageSize` ≤ 100, response `{items, page, pageSize, total}`), newest first.
+Bug reports (`POST /v1/bug-reports`) are left out: they are for people and AI assistants, not for workflows.
 
 #### Create draft fields
 
@@ -137,6 +149,32 @@ Payment methods (`paymentMethod`): Bank Transfer `Transfer` (default), Cash `Cas
 VAT rates (`vatRate`): 23% `23`, 8% `8`, 5% `5`, 0% `0`, Exempt (zw) `-1`, Reverse Charge (oo) `-2`,
 Outside Poland (np I) `-3`, Outside Poland, Art. 100 (np II) `-4`, 0% Intra-EU Supply (WDT) `-5`, 0% Export `-6`.
 
+#### Update draft
+
+The API replaces the whole draft (`PUT {"version", "data"}`) and clears what is left out, so a module that sent only the
+filled fields would wipe the rest. Every module therefore works in three steps: read the draft (`GET /v1/drafts/{id}`, scope
+`invoices:read`), put the filled fields over it, and send it back with the version it read (scope `drafts:write`).
+
+- Inputs: draft id (required), draft version (optional), then the Create Draft fields, all optional here, or Draft Data (JSON).
+  A field left empty keeps its saved value. Draft Data (JSON) lists only the API fields to change; `null` clears a field.
+- With a version from an earlier step, send that one instead of the version just read, so the API refuses the update
+  (`409 resource_conflict`) if someone changed the draft in between.
+- With nothing filled in, fail without sending an update.
+- Line items replace all saved lines.
+- A draft edited in the app keeps more details in `ksefOptionsJson`, and some of them repeat or belong to the fields above. When
+  the update does not send `ksefOptionsJson` itself, keep the saved options but:
+  - a changed buyer NIP removes `parties.buyer` (contacts, EORI, tax ID type: they belong to the previous buyer); a changed buyer
+    address removes `address`, `addressLine2`, `postalCode`, `city` and `gln` from it, because the invoice would otherwise carry
+    the old address. The same goes for the seller fields and `parties.seller`;
+  - a changed currency removes `currency` (the exchange rate of the previous currency);
+  - a supply date sets `saleDateMode` to `date` when the draft has another mode, which would ignore it;
+  - new line items remove `lineOptions`, which the API matches to lines by position. If a saved line has a detail the Line Items
+    fields do not carry (anything besides `clientId`, `vatCode` and `pkwiu` that is not empty, `false` or 0, for example a GTU
+    code) or the draft counts VAT from gross prices (`calculation` is `gross`), stop with an error that names the details instead
+    of dropping them.
+- The three implementations share the cases in [draft-update-cases.json](draft-update-cases.json).
+- Drafts made from a Stripe sale or an order are changed only in the app (`409 stripe_sale_draft`, `409 order_draft`).
+
 #### Issue
 
 - Inputs: draft id (required), draft version (optional), idempotency key (optional, advanced).
@@ -146,14 +184,53 @@ Outside Poland (np I) `-3`, Outside Poland, Art. 100 (np II) `-4`, 0% Intra-EU S
   `A-Za-z0-9._:-`, 1–64.
 - Issuing assigns the invoice number and moves the draft's `version` on (for example 2 → 3), so a retry of a step that read
   the version would build a different key and get `409 resource_conflict`. Therefore, when no version was given and the
-  draft read in the first step is already issued (`state` is `Queued`, `Submitting`, `Processing`, `Accepted` or
-  `ManualReview`), do not call issue again: find its issue in `GET /v1/issues` (newest first, `pageSize=100`, up to 5
+  draft read in the first step is already issued (`state` is `Queued`, `Submitting`, `Processing`, `Accepted`,
+  `ManualReview` or `OutsideKsef`), do not call issue again: find its issue in `GET /v1/issues` (newest first, `pageSize=100`, up to 5
   pages, match `draftId`) and return it as `{issueId, draftId, state, replay: true, alreadyIssued: true}`. A `Rejected`
   draft may be fixed and issued again, so issue it normally.
 - Response 202 `{issueId, draftId, state, replay}`. Issuing is asynchronous: the result in KSeF arrives through the triggers
   or `getIssue`.
 - Help text: "Irreversible: an invoice accepted by KSeF cannot be withdrawn, only corrected with a correction invoice
   (faktura korygująca). The key needs the invoices:issue scope."
+
+#### Client fields
+
+| Field | Label | Notes |
+| --- | --- | --- |
+| name | Name | Client (kontrahent) name. Required to create |
+| nip | NIP | 10 digits; strip spaces and dashes before sending. Required to create |
+| address | Address | Street and number |
+| postalCode | Postal Code | For example 00-001 |
+| city | City | City |
+| countryCode | Country Code | Two letters; default PL |
+
+- **Create.** `POST /v1/clients` with the filled fields (scope `clients:write`). A NIP already saved gets `409 duplicate_nip`,
+  whose `detail` names the saved client.
+- **Update.** Inputs: client id (required), client version (optional), then the fields above. The API replaces every field
+  (`PUT {"version", …}`) and clears what is left out, so read the client first (`GET /v1/clients/{id}`, scope `invoices:read`),
+  put the filled fields over it, keep the rest, `detailsJson` included, and send the version read, or the version given. A field
+  left empty keeps its saved value. With nothing filled in, fail without sending an update.
+- The API never deletes a client; that stays in the app.
+
+#### KSeF archive
+
+The archive is KSeF Canvas's copy of the firm's invoices in KSeF: sales and purchases, also those issued in another program.
+It is filled by a synchronization in the background, so a new invoice can appear with a delay. Everything here is read-only and
+needs the scope `archive:read`.
+
+| Field | Label | Notes |
+| --- | --- | --- |
+| direction | Direction | Sales (sprzedaż) `sales` (default) or Purchases (zakupy) `purchases` |
+| q | Search | Part of the other party's name, a NIP, an invoice number or a KSeF number |
+| ksefNumber | KSeF Number | The exact KSeF number |
+| issueDateFrom | Issue Date From | Data wystawienia, YYYY-MM-DD, inclusive |
+| issueDateTo | Issue Date To | Data wystawienia, YYYY-MM-DD, inclusive |
+
+- An archived invoice has its own `invoiceId`; it is not an issue id. Invoices issued through KSeF Canvas also carry `issueId`.
+- Files: Invoice PDF `pdf` (made by KSeF Canvas from the XML, with the QR code) and Invoice XML `xml` (as KSeF keeps it). There
+  is no UPO here. Name them `<ksefNumber>.pdf` and `<ksefNumber>.xml`.
+- `404 document_not_ready` here means that the archive has not downloaded the invoice yet: try again later.
+  `409 ksef_visualization_unsupported` means that this kind of document has no PDF: use the XML.
 
 #### Documents
 
@@ -167,6 +244,7 @@ Outside Poland (np I) `-3`, Outside Poland, Art. 100 (np II) `-4`, 0% Intra-EU S
 - No runtime dependencies beyond what the platform provides, where the platform allows it (n8n verified nodes must have
   none). Pin exact dev dependency versions and commit the lockfile.
 - Never log or echo keys or webhook secrets. Store them only in the platform's credential or subscription storage.
+- A change of an action's behaviour starts in this file, then goes to all three modules in one pull request.
 - Unit tests run offline with mocked HTTP. Nothing in this repository calls production KSeF Canvas from tests.
 - Each module has its own README in English with setup, local testing against the test environment and the owner's
   publishing steps.

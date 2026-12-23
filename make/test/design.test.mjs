@@ -105,6 +105,61 @@ test('Create Draft has every DESIGN field with its label, plus Draft Data (JSON)
 	assert.deepEqual(code(project, 'module', 'createDraft', 'communication').body, { data: '{{ksefDraftData(parameters)}}' });
 });
 
+test('Update Draft has the Create Draft fields, none required or preset, and sends the whole draft', () => {
+	const fields = (id) => {
+		const names = [];
+		walkParams(params(id), (p, path) => names.push([...path, p.name].join('.')));
+		return names;
+	};
+	const shared = fields('createDraft');
+	assert.deepEqual(fields('updateDraft'), ['draftId', 'version', ...shared]);
+	const [draftId, version, mode] = params('updateDraft');
+	assert.equal(draftId.required, true);
+	assert.ok(!version.required);
+	for (const p of mode.options[0].nested) {
+		assert.ok(!p.required, `${p.name} is optional`);
+		assert.equal(p.default, undefined, `${p.name}: a default would overwrite the saved value`);
+		assert.doesNotMatch(p.help ?? '', /default/i, `${p.name} help`);
+	}
+	const [read, update] = code(project, 'module', 'updateDraft', 'communication');
+	assert.equal(read.response.temp.draft, '{{body}}');
+	assert.deepEqual(update.body, {
+		version: '{{ifempty(parameters.version, temp.draft.version)}}',
+		data: '{{ksefDraftUpdate(temp.draft, ksefDraftData(parameters), parameters.inputMode)}}',
+	});
+});
+
+test('Create Client and Update Client have the DESIGN fields, and an update keeps the rest', () => {
+	const fields = design.clientFields.map((f) => [f.field, f.label]);
+	assert.deepEqual(params('createClient').map((p) => [p.name, p.label]), fields);
+	assert.deepEqual(params('createClient').filter((p) => p.required).map((p) => p.name), design.clientFields.filter((f) => /Required to create/.test(f.notes)).map((f) => f.field));
+	assert.deepEqual(params('updateClient').map((p) => [p.name, p.label]), [['clientId', 'Client ID'], ['version', 'Client Version'], ...fields]);
+	assert.deepEqual(params('updateClient').filter((p) => p.required).map((p) => p.name), ['clientId']);
+	const [read, update] = code(project, 'module', 'updateClient', 'communication');
+	assert.equal(read.response.temp.client, '{{body}}');
+	const { version, ...body } = update.body;
+	assert.equal(version, '{{ifempty(parameters.version, temp.client.version)}}');
+	assert.deepEqual(Object.keys(body), [...design.clientFields.map((f) => f.field), 'detailsJson']);
+	for (const [key, value] of Object.entries(body)) assert.equal(value, `{{ksefClientField(parameters, temp.client, '${key}')}}`);
+});
+
+test('the KSeF archive modules have the DESIGN filters, document types and file names', () => {
+	const list = params('findArchivedInvoice');
+	assert.deepEqual(list.map((p) => [p.name, p.label]), [...design.archiveFields.map((f) => [f.field, f.label]), ['limit', 'Limit']]);
+	assert.deepEqual(list[0].options.map((o) => o.value), ['sales', 'purchases']);
+	assert.equal(list[0].default, 'sales');
+	const { qs } = code(project, 'module', 'findArchivedInvoice', 'communication');
+	for (const f of design.archiveFields) assert.ok(qs[f.field].includes(`parameters.${f.field}`), f.field);
+	assert.deepEqual(params('downloadArchivedDocument').find((p) => p.name === 'documentType').options.map((o) => o.value), ['pdf', 'xml']);
+	const download = code(project, 'module', 'downloadArchivedDocument', 'communication').at(-1);
+	assert.equal(download.response.output.fileName, '{{ksefFileName(temp.ksefNumber, parameters.documentType, parameters.invoiceId)}}');
+	for (const id of ['findArchivedInvoice', 'getArchivedInvoice', 'downloadArchivedDocument']) {
+		for (const r of allRequests.filter((x) => x.componentType === 'module' && x.id === id)) {
+			assert.ok(r.request.response.error.message.includes("'archive:read'"), `${id} names its scope`);
+		}
+	}
+});
+
 test('payment methods and VAT rates are the DESIGN options in DESIGN order', () => {
 	const list = params('createDraft');
 	const payment = findParam(list, (x) => x.name === 'paymentMethod');
@@ -161,7 +216,7 @@ test('Download Invoice Document offers the DESIGN document types and file names'
 
 test('labels and help texts are English, with Polish only for invoicing terms', () => {
 	const polishOnly = /[ąćęłńóśźż]/i;
-	const allowed = ['Ustawienia → Integracje → API', 'faktura korygująca', 'data dostawy lub wykonania usługi', 'forma płatności',
+	const allowed = ['faktura korygująca', 'data dostawy lub wykonania usługi', 'forma płatności',
 		'termin płatności', 'urzędowe poświadczenie odbioru'];
 	const texts = [];
 	for (const c of project.codes.filter((x) => /Params|params|interface/.test(x.codeType))) {

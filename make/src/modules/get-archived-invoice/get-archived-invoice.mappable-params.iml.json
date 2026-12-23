@@ -1,0 +1,9 @@
+[
+	{
+		"name": "invoiceId",
+		"type": "text",
+		"label": "Archived Invoice ID",
+		"required": true,
+		"help": "Map it from Find Invoice in KSeF Archive. It is not an issue ID."
+	}
+]

@@ -1,0 +1,42 @@
+[
+	{
+		"name": "name",
+		"type": "text",
+		"label": "Name",
+		"required": true,
+		"help": "Client (kontrahent) name as it should appear on invoices."
+	},
+	{
+		"name": "nip",
+		"type": "text",
+		"label": "NIP",
+		"required": true,
+		"help": "The client's NIP, 10 digits. Spaces and dashes are removed before sending. Two clients cannot share a NIP."
+	},
+	{
+		"name": "address",
+		"type": "text",
+		"label": "Address",
+		"help": "Street and number."
+	},
+	{
+		"name": "postalCode",
+		"type": "text",
+		"label": "Postal Code",
+		"help": "For example 00-001."
+	},
+	{
+		"name": "city",
+		"type": "text",
+		"label": "City"
+	},
+	{
+		"name": "countryCode",
+		"type": "text",
+		"label": "Country Code",
+		"help": "Two letters. Defaults to PL.",
+		"validate": {
+			"pattern": "^[A-Za-z]{2}$"
+		}
+	}
+]

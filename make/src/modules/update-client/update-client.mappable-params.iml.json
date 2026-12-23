@@ -1,0 +1,55 @@
+[
+	{
+		"name": "clientId",
+		"type": "select",
+		"label": "Client ID",
+		"required": true,
+		"mode": "edit",
+		"options": "rpc://listClientOptions",
+		"help": "Saved client (kontrahent). Select it or map its ID (for example from Find Client)."
+	},
+	{
+		"name": "version",
+		"type": "uinteger",
+		"label": "Client Version",
+		"help": "Optional. Map Version from Find Client or Create Client: the update is then refused if someone changed the client after that step. Empty: the current version is read first."
+	},
+	{
+		"name": "name",
+		"type": "text",
+		"label": "Name",
+		"help": "Client (kontrahent) name as it should appear on invoices."
+	},
+	{
+		"name": "nip",
+		"type": "text",
+		"label": "NIP",
+		"help": "The client's NIP, 10 digits. Spaces and dashes are removed before sending. Two clients cannot share a NIP."
+	},
+	{
+		"name": "address",
+		"type": "text",
+		"label": "Address",
+		"help": "Street and number."
+	},
+	{
+		"name": "postalCode",
+		"type": "text",
+		"label": "Postal Code",
+		"help": "For example 00-001."
+	},
+	{
+		"name": "city",
+		"type": "text",
+		"label": "City"
+	},
+	{
+		"name": "countryCode",
+		"type": "text",
+		"label": "Country Code",
+		"help": "Two letters, for example PL.",
+		"validate": {
+			"pattern": "^[A-Za-z]{2}$"
+		}
+	}
+]

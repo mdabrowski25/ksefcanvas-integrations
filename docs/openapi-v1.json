@@ -1,6 +1,446 @@
 {
   "components": {
     "schemas": {
+      "ApiArchiveParty": {
+        "properties": {
+          "identifier": {
+            "description": "The identifier, for a Polish firm its NIP (10 digits).",
+            "type": "string"
+          },
+          "identifierType": {
+            "description": "Identifier type as KSeF gives it, for example Nip, VatUe, Other or None.",
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "identifierType",
+          "identifier",
+          "name"
+        ],
+        "type": "object"
+      },
+      "ApiArchivedInvoice": {
+        "properties": {
+          "acquisitionDate": {
+            "description": "When KSeF assigned the KSeF number.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "buyer": {
+            "$ref": "#/components/schemas/ApiArchiveParty"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "documents": {
+            "description": "Documents available now: xml (the original from KSeF) and pdf (rendered like the app\u0027s).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "formCode": {
+            "description": "The structure\u0027s form code, for example FA (3).",
+            "type": "string"
+          },
+          "grossGrosz": {
+            "description": "Gross amount from KSeF\u0027s metadata, in hundredths of the currency.",
+            "format": "int64",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "hasAttachment": {
+            "type": "boolean"
+          },
+          "invoiceId": {
+            "description": "The invoice\u0027s id in the firm\u0027s KSeF archive. It is not an issueId.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "invoiceNumber": {
+            "type": "string"
+          },
+          "invoiceType": {
+            "description": "Invoice type from KSeF, for example Vat, Kor (correction) or Zal (advance).",
+            "type": "string"
+          },
+          "invoicingDate": {
+            "description": "When the invoice was sent to KSeF.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "invoicingMode": {
+            "description": "Online or Offline, as KSeF reports the invoicing mode.",
+            "type": "string"
+          },
+          "issueDate": {
+            "description": "Data wystawienia.",
+            "format": "date",
+            "type": "string"
+          },
+          "issueId": {
+            "description": "The issue in KSeF Canvas when the invoice was issued here (for get_issue and /v1/issues), otherwise null.",
+            "format": "uuid",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "ksefNumber": {
+            "type": "string"
+          },
+          "lastSyncedAt": {
+            "description": "When the archive sync last read this invoice from KSeF.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "netGrosz": {
+            "description": "Net amount from KSeF\u0027s metadata, in hundredths of the currency (grosz for PLN).",
+            "format": "int64",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "pdfSupported": {
+            "description": "Whether this structure has a PDF visualization; when false only the XML is available.",
+            "type": "boolean"
+          },
+          "permanentStorageDate": {
+            "description": "When KSeF stored the invoice permanently.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "purchase": {
+            "description": "True when the invoice was issued to the firm by a supplier (zakup).",
+            "type": "boolean"
+          },
+          "saleDate": {
+            "description": "Data sprzeda\u017Cy read from the XML, when the invoice states one and the XML has been read.",
+            "format": "date",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "sales": {
+            "description": "True when the firm issued the invoice (sprzeda\u017C).",
+            "type": "boolean"
+          },
+          "selfInvoicing": {
+            "type": "boolean"
+          },
+          "seller": {
+            "$ref": "#/components/schemas/ApiArchiveParty"
+          },
+          "source": {
+            "description": "Always ksef_archive: an invoice downloaded from KSeF, not an issue of KSeF Canvas.",
+            "type": "string"
+          },
+          "vatGrosz": {
+            "description": "VAT amount from KSeF\u0027s metadata, in hundredths of the currency.",
+            "format": "int64",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "xmlReady": {
+            "description": "Whether the original XML has been downloaded from KSeF yet.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "source",
+          "invoiceId",
+          "ksefNumber",
+          "invoiceNumber",
+          "issueDate",
+          "sales",
+          "purchase",
+          "seller",
+          "buyer",
+          "netGrosz",
+          "vatGrosz",
+          "grossGrosz",
+          "currency",
+          "acquisitionDate",
+          "documents",
+          "issueId",
+          "invoiceType",
+          "formCode",
+          "invoicingMode",
+          "invoicingDate",
+          "permanentStorageDate",
+          "saleDate",
+          "hasAttachment",
+          "selfInvoicing",
+          "xmlReady",
+          "pdfSupported",
+          "lastSyncedAt"
+        ],
+        "type": "object"
+      },
+      "ApiArchivedInvoiceSummary": {
+        "properties": {
+          "acquisitionDate": {
+            "description": "When KSeF assigned the KSeF number.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "buyer": {
+            "$ref": "#/components/schemas/ApiArchiveParty"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "documents": {
+            "description": "Documents available now: xml (the original from KSeF) and pdf (rendered like the app\u0027s).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "grossGrosz": {
+            "description": "Gross amount from KSeF\u0027s metadata, in hundredths of the currency.",
+            "format": "int64",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "invoiceId": {
+            "description": "The invoice\u0027s id in the firm\u0027s KSeF archive. It is not an issueId.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "invoiceNumber": {
+            "type": "string"
+          },
+          "issueDate": {
+            "description": "Data wystawienia.",
+            "format": "date",
+            "type": "string"
+          },
+          "issueId": {
+            "description": "The issue in KSeF Canvas when the invoice was issued here (for get_issue and /v1/issues), otherwise null.",
+            "format": "uuid",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "ksefNumber": {
+            "type": "string"
+          },
+          "netGrosz": {
+            "description": "Net amount from KSeF\u0027s metadata, in hundredths of the currency (grosz for PLN).",
+            "format": "int64",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "purchase": {
+            "description": "True when the invoice was issued to the firm by a supplier (zakup).",
+            "type": "boolean"
+          },
+          "sales": {
+            "description": "True when the firm issued the invoice (sprzeda\u017C).",
+            "type": "boolean"
+          },
+          "seller": {
+            "$ref": "#/components/schemas/ApiArchiveParty"
+          },
+          "source": {
+            "description": "Always ksef_archive: an invoice downloaded from KSeF, not an issue of KSeF Canvas.",
+            "type": "string"
+          },
+          "vatGrosz": {
+            "description": "VAT amount from KSeF\u0027s metadata, in hundredths of the currency.",
+            "format": "int64",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "source",
+          "invoiceId",
+          "ksefNumber",
+          "invoiceNumber",
+          "issueDate",
+          "sales",
+          "purchase",
+          "seller",
+          "buyer",
+          "netGrosz",
+          "vatGrosz",
+          "grossGrosz",
+          "currency",
+          "acquisitionDate",
+          "documents",
+          "issueId"
+        ],
+        "type": "object"
+      },
+      "ApiBugReportRequest": {
+        "properties": {
+          "expected": {
+            "description": "What should have happened instead. At most 2000 characters.",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "operation": {
+            "description": "The operationId from this document that failed, for example createDraft. Any other name is left out.",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "whatHappened": {
+            "description": "What went wrong: the steps, what happened, the error code, its traceId and the time. At most 4000 characters, no customer or invoice data.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "whatHappened"
+        ],
+        "type": "object"
+      },
+      "ApiBugReportResponse": {
+        "properties": {
+          "reference": {
+            "description": "The report\u0027s number (ZB-\u2026), to quote when contacting KSeF Canvas.",
+            "type": "string"
+          },
+          "repeat": {
+            "description": "True when the same report was already there, so it was counted instead of saved again.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "reference",
+          "repeat"
+        ],
+        "type": "object"
+      },
+      "ApiClientRequest": {
+        "properties": {
+          "address": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "city": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "countryCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "detailsJson": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "nip": {
+            "type": "string"
+          },
+          "postalCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "nip"
+        ],
+        "type": "object"
+      },
+      "ApiClientUpdateRequest": {
+        "properties": {
+          "address": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "city": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "countryCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "detailsJson": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "nip": {
+            "type": "string"
+          },
+          "postalCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "version": {
+            "format": "int64",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "version",
+          "name",
+          "nip"
+        ],
+        "type": "object"
+      },
       "ApiCreateDraftRequest": {
         "properties": {
           "data": {
@@ -479,6 +919,14 @@
             "format": "date-time",
             "type": "string"
           },
+          "version": {
+            "format": "int64",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
           "workspaceId": {
             "format": "uuid",
             "type": "string"
@@ -920,7 +1368,8 @@
           "Processing",
           "Accepted",
           "Rejected",
-          "ManualReview"
+          "ManualReview",
+          "OutsideKsef"
         ]
       },
       "InvoiceTotals": {
@@ -999,6 +1448,47 @@
         },
         "required": [
           "version"
+        ],
+        "type": "object"
+      },
+      "PagedResponseOfApiArchivedInvoiceSummary": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ApiArchivedInvoiceSummary"
+            },
+            "type": "array"
+          },
+          "page": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "pageSize": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "total": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "total"
         ],
         "type": "object"
       },
@@ -1325,7 +1815,7 @@
     "securitySchemes": {
       "apiKey": {
         "bearerFormat": "kc_live_\u2026 / kc_test_\u2026",
-        "description": "Klucz API firmy z Ustawienia \u2192 Integracje \u2192 API, w nag\u0142\u00F3wku Authorization: Bearer.",
+        "description": "Klucz API firmy z Integracje \u2192 API, w nag\u0142\u00F3wku Authorization: Bearer.",
         "scheme": "bearer",
         "type": "http"
       }
@@ -1338,6 +1828,460 @@
   },
   "openapi": "3.1.1",
   "paths": {
+    "/v1/archive/invoices": {
+      "get": {
+        "description": "Wymagany zakres klucza: archive:read.",
+        "operationId": "listArchivedInvoices",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "direction",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "ksefNumber",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "issueDateFrom",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "issueDateTo",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "default": 1,
+              "format": "int32",
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "schema": {
+              "default": 25,
+              "format": "int32",
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedResponseOfApiArchivedInvoiceSummary"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          }
+        },
+        "summary": "Faktury z archiwum KSeF: direction=sales|purchases, q (kontrahent, NIP, numer faktury lub numer KSeF), ksefNumber, issueDateFrom, issueDateTo (RRRR-MM-DD)",
+        "tags": [
+          "Archiwum KSeF"
+        ]
+      }
+    },
+    "/v1/archive/invoices/{invoiceId}": {
+      "get": {
+        "description": "Wymagany zakres klucza: archive:read.",
+        "operationId": "getArchivedInvoice",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "invoiceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiArchivedInvoice"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "429": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          }
+        },
+        "summary": "Faktura z archiwum KSeF",
+        "tags": [
+          "Archiwum KSeF"
+        ]
+      }
+    },
+    "/v1/archive/invoices/{invoiceId}/pdf": {
+      "get": {
+        "description": "Wymagany zakres klucza: archive:read.",
+        "operationId": "downloadArchivedPdf",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "invoiceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "429": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          }
+        },
+        "summary": "PDF faktury z archiwum KSeF, taki jak w aplikacji; 409 ksef_visualization_unsupported dla struktury bez wizualizacji",
+        "tags": [
+          "Archiwum KSeF"
+        ]
+      }
+    },
+    "/v1/archive/invoices/{invoiceId}/xml": {
+      "get": {
+        "description": "Wymagany zakres klucza: archive:read.",
+        "operationId": "downloadArchivedXml",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "invoiceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "429": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          }
+        },
+        "summary": "Oryginalny XML faktury z archiwum KSeF; 404 document_not_ready, dop\u00F3ki synchronizacja go nie pobierze",
+        "tags": [
+          "Archiwum KSeF"
+        ]
+      }
+    },
+    "/v1/bug-reports": {
+      "post": {
+        "description": "Dowolny wa\u017Cny klucz. Tylko b\u0142\u0119dy samego KSeF Canvas, np. internal_error albo dzia\u0142anie niezgodne z dokumentacj\u0105; nie b\u0142\u0119dy walidacji, odmowy, limity ani pomy\u0142ki w danych. Nie podawaj danych klient\u00F3w, tre\u015Bci faktur, kluczy ani innych sekret\u00F3w. Zg\u0142osze\u0144 nie mo\u017Cna odczyta\u0107 przez API; to samo zg\u0142oszenie wys\u0142ane ponownie tylko doliczamy (repeat: true).",
+        "operationId": "reportBug",
+        "parameters": [
+          {
+            "description": "Ten sam klucz przy ponowieniu zwraca numer pierwszego zg\u0142oszenia zamiast drugiego zg\u0142oszenia.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "pattern": "^[A-Za-z0-9._:-]{1,64}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiBugReportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBugReportResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          }
+        },
+        "summary": "Zg\u0142oszenie b\u0142\u0119du w dzia\u0142aniu KSeF Canvas (wymaga nag\u0142\u00F3wka Idempotency-Key)",
+        "tags": [
+          "Zg\u0142oszenia b\u0142\u0119d\u00F3w"
+        ]
+      }
+    },
     "/v1/clients": {
       "get": {
         "description": "Wymagany zakres klucza: invoices:read.",
@@ -1419,7 +2363,87 @@
             "description": "Too Many Requests"
           }
         },
-        "summary": "Zapisani kontrahenci",
+        "summary": "Zapisani kontrahenci (kartoteka); pusty wynik nie oznacza, \u017Ce firma nie wystawia\u0142a faktur temu nabywcy",
+        "tags": [
+          "Kartoteki"
+        ]
+      },
+      "post": {
+        "description": "Wymagany zakres klucza: clients:write.",
+        "operationId": "createClient",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiClientRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Client"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "401": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          }
+        },
+        "summary": "Nowy kontrahent w kartotece; NIP, kt\u00F3ry ma ju\u017C zapisany kontrahent, odrzuca 409 duplicate_nip",
         "tags": [
           "Kartoteki"
         ]
@@ -1493,6 +2517,107 @@
           }
         },
         "summary": "Kontrahent",
+        "tags": [
+          "Kartoteki"
+        ]
+      },
+      "put": {
+        "description": "Wymagany zakres klucza: clients:write.",
+        "operationId": "updateClient",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "clientId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiClientUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Client"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          }
+        },
+        "summary": "Zmiana kontrahenta: zast\u0119puje wszystkie pola; version z ostatniego odczytu, inaczej 409 client_version_conflict",
         "tags": [
           "Kartoteki"
         ]
@@ -2128,7 +3253,7 @@
             "description": "Too Many Requests"
           }
         },
-        "summary": "Wystawienia firmy, od najnowszego",
+        "summary": "Wystawienia obs\u0142u\u017Cone przez KSeF Canvas, od najnowszego; faktury spoza aplikacji i zakupy s\u0105 w archiwum KSeF",
         "tags": [
           "Wystawienie"
         ]
@@ -2201,7 +3326,7 @@
             "description": "Too Many Requests"
           }
         },
-        "summary": "Stan wystawienia: numer KSeF albo pow\u00F3d odrzucenia",
+        "summary": "Stan wystawienia i dost\u0119pne dokumenty faktury",
         "tags": [
           "Wystawienie"
         ]
@@ -2267,7 +3392,7 @@
             "description": "Too Many Requests"
           }
         },
-        "summary": "PDF faktury z numerem KSeF i kodem QR",
+        "summary": "PDF wystawionej faktury odpowiedni dla trybu wystawienia",
         "tags": [
           "Wystawienie"
         ]
@@ -2399,7 +3524,7 @@
             "description": "Too Many Requests"
           }
         },
-        "summary": "XML faktury wys\u0142any do KSeF",
+        "summary": "XML wystawionej faktury",
         "tags": [
           "Wystawienie"
         ]
@@ -2909,10 +4034,16 @@
       "name": "Wystawienie"
     },
     {
+      "name": "Archiwum KSeF"
+    },
+    {
       "name": "Kartoteki"
     },
     {
       "name": "Webhooki"
+    },
+    {
+      "name": "Zg\u0142oszenia b\u0142\u0119d\u00F3w"
     }
   ]
 }

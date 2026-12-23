@@ -74,7 +74,7 @@ test('dry run prints the plan without make-cli or network, and exits 0', () => {
 	assert.equal(result.status, 0, result.stderr);
 	assert.match(result.stdout, /^Dry run/);
 	assert.doesNotMatch(result.stdout, /make-cli/);
-	assert.match(result.stdout, /module \(14\)/);
+	assert.match(result.stdout, /module \(20\)/);
 	assert.match(result.stdout, /webhook \(2\)/);
 	assert.match(result.stdout, /invoiceAccepted: create; api, parameters, attach, detach, update, scope/);
 	assert.match(result.stdout, /createDraft: create; api, parameters, expect, interface, samples, scope/);
@@ -107,7 +107,7 @@ test('the plan covers every component in dependency order', () => {
 	const order = [...new Set(plan.steps.map((s) => s.type))];
 	assert.deepEqual(order, ['connection', 'function', 'rpc', 'webhook', 'module']);
 	assert.ok(plan.steps.every((s) => s.action === 'create'));
-	assert.equal(plan.steps.filter((s) => s.type === 'module').length, 14);
+	assert.equal(plan.steps.filter((s) => s.type === 'module').length, 20);
 });
 
 test('a first deploy creates everything once, links triggers to their webhooks and records every pairing', async () => {
@@ -120,10 +120,10 @@ test('a first deploy creates everything once, links triggers to their webhooks a
 	const creates = api.calls.filter((c) => c[0].startsWith('create'));
 	assert.equal(creates.filter((c) => c[0] === 'createConnection').length, 1);
 	assert.equal(creates.filter((c) => c[0] === 'createWebhook').length, 2);
-	assert.equal(creates.filter((c) => c[0] === 'createFunction').length, 5);
-	assert.equal(creates.filter((c) => c[0] === 'createRpc').length, 2);
-	assert.equal(creates.filter((c) => c[0] === 'createModule').length, 14);
-	assert.equal(saved.length, 24);
+	assert.equal(creates.filter((c) => c[0] === 'createFunction').length, 7);
+	assert.equal(creates.filter((c) => c[0] === 'createRpc').length, 3);
+	assert.equal(creates.filter((c) => c[0] === 'createModule').length, 20);
+	assert.equal(saved.length, 33);
 
 	const connection = origin.idMapping.connection.find((m) => m.local === 'ksefcanvas').remote;
 	const webhookFor = (id) => origin.idMapping.webhook.find((m) => m.local === id).remote;
@@ -170,7 +170,7 @@ test('a second deploy updates the paired components and creates nothing', async 
 	const { warnings } = await runDeploy({ project, origin, api: again, saveMapping: (...a) => saved.push(a) });
 	assert.equal(again.calls.filter((c) => c[0].startsWith('create')).length, 0);
 	assert.equal(saved.length, 0);
-	assert.equal(again.calls.filter((c) => c[0] === 'updateModule').length, 14);
+	assert.equal(again.calls.filter((c) => c[0] === 'updateModule').length, 20);
 	assert.deepEqual(warnings, []);
 });
 
@@ -187,7 +187,7 @@ test('remote functions, RPCs and modules with the local name are paired, not cre
 	const origin = testOrigin();
 	await runDeploy({ project, origin, api, saveMapping: () => {} });
 	assert.equal(api.calls.filter((c) => ['createFunction', 'createRpc', 'createModule'].includes(c[0])).length, 0);
-	assert.equal(origin.idMapping.module.length, 14);
+	assert.equal(origin.idMapping.module.length, 20);
 });
 
 test('a refused function create explains that Make support must enable IML functions', async () => {

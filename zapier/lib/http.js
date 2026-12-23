@@ -7,7 +7,7 @@ const BASE_URLS = {
   test: 'https://staging-api.ksefcanvas.pl',
 };
 
-const KEYS_PAGE = 'Ustawienia → Integracje → API';
+const KEYS_PAGE = 'Integracje → API';
 
 // Zapier publishes only integrations that use production endpoints, so users never choose an environment. A private
 // development version can use the KSeF Canvas test environment: `zapier env:set <version> KSEFCANVAS_ENVIRONMENT=test`.
@@ -45,6 +45,8 @@ const requiredScope = (method, url) => {
   if (path === '/v1/key') return null;
   if (path.startsWith('/v1/webhooks')) return 'webhooks:write';
   if (/^\/v1\/drafts\/[^/]+\/issue$/.test(path)) return 'invoices:issue';
+  if (path.startsWith('/v1/archive')) return 'archive:read';
+  if (path.startsWith('/v1/clients') && (method || 'GET').toUpperCase() !== 'GET') return 'clients:write';
   if (path.startsWith('/v1/drafts') && (method || 'GET').toUpperCase() !== 'GET') return 'drafts:write';
   return 'invoices:read';
 };
@@ -75,10 +77,23 @@ const SUMMARIES = {
   idempotency_key_invalid: () =>
     'The idempotency key may contain only letters, digits and the characters . _ : - (1 to 64 characters).',
   resource_not_found: () => 'Not found in KSeF Canvas.',
-  document_not_ready: () => 'The document is not ready yet: it is available once KSeF has accepted the invoice.',
+  document_not_ready: ({ scope }) =>
+    scope === 'archive:read'
+      ? 'KSeF Canvas has not downloaded this invoice from KSeF yet. Try again later.'
+      : 'The document is not ready yet: it is available once KSeF has accepted the invoice.',
+  ksef_visualization_unsupported: () => 'KSeF Canvas cannot make a PDF of this kind of document. Download the XML instead.',
   resource_conflict: () =>
     'The draft changed after its version was read, or this idempotency key was already used for a different request.',
-  stripe_sale_draft: () => 'Drafts created from Stripe sales are issued in the Stripe inbox of KSeF Canvas, not through the API.',
+  client_version_conflict: () => 'The client changed after its version was read. Read it again and repeat the update.',
+  client_archived: () => 'This client was removed from the client list in KSeF Canvas.',
+  duplicate_nip: () => 'A client with this NIP is already saved in KSeF Canvas. Find it with "Find Client" or change it with "Update Client".',
+  stripe_sale_draft: () =>
+    'Drafts created from Stripe sales are changed and issued in the Stripe inbox of KSeF Canvas, not through the API.',
+  order_draft: () => 'Drafts created from orders are changed and issued in KSeF Canvas, not through the API.',
+  automation_draft: () => 'Drafts created by an automation are issued in KSeF Canvas, not through the API.',
+  fa3_schema_invalid: () => 'The invoice does not match the FA(3) schema.',
+  workspace_busy: () => 'Another operation is running for this firm and nothing was done. Try again in a few seconds.',
+  operation_interrupted: () => 'The operation was interrupted. Check the current state in KSeF Canvas before repeating it.',
   operation_paused: () => 'KSeF Canvas has paused this operation for a while. Try again later.',
   workspace_deleted: () => 'This firm was deleted in KSeF Canvas.',
   rate_limited: () => 'Too many requests to KSeF Canvas. Zapier will try again later.',

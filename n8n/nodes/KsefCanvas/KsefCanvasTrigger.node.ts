@@ -68,6 +68,7 @@ export class KsefCanvasTrigger implements INodeType {
 				displayName: 'Include Invoice Status',
 				name: 'includeIssue',
 				type: 'boolean',
+				required: true,
 				default: true,
 				description:
 					'Whether to read the full status of the invoice from KSeF Canvas and add it under "issue"',

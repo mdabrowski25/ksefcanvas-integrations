@@ -1,7 +1,8 @@
 {
 	"baseUrl": "{{if(connection.environment === 'test', 'https://staging-api.ksefcanvas.pl', 'https://api.ksefcanvas.pl')}}",
 	"headers": {
-		"Authorization": "Bearer {{connection.apiKey}}"
+		"Authorization": "Bearer {{connection.apiKey}}",
+		"Accept": "application/json, */*"
 	},
 	"response": {
 		"error": {

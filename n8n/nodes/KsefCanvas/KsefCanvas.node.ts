@@ -10,16 +10,22 @@ import type {
 import { NodeApiError, NodeConnectionTypes, NodeOperationError, sleep } from 'n8n-workflow';
 
 import {
+	buildClientFields,
+	buildDraftChanges,
 	buildDraftData,
 	documentFileName,
 	FINAL_STATES,
 	IDEMPOTENCY_KEY,
 	ksefCanvasApiRequest,
 	ksefCanvasApiRequestAllItems,
+	mergeClientFields,
+	mergeDraftData,
+	toDate,
 	type DraftFieldsInput,
 	type LineItemInput,
 } from './GenericFunctions';
 import {
+	archivedInvoiceProperties,
 	clientProperties,
 	draftProperties,
 	invoiceProperties,
@@ -32,6 +38,11 @@ const MIME_TYPES: Record<string, string> = {
 	pdf: 'application/pdf',
 	xml: 'application/xml',
 	upo: 'application/xml',
+};
+
+// In the archive the same code means that the file has not been downloaded from KSeF yet.
+const ARCHIVE_SUMMARIES = {
+	document_not_ready: 'KSeF Canvas has not downloaded this invoice from KSeF yet: try again later',
 };
 
 // Programmatic style: issuing first reads the draft's version, can wait for the KSeF result, and the
@@ -55,6 +66,7 @@ export class KsefCanvas implements INodeType {
 			...operationProperties,
 			...draftProperties,
 			...invoiceProperties,
+			...archivedInvoiceProperties,
 			...clientProperties,
 			...productProperties,
 		],
@@ -146,6 +158,7 @@ async function run(
 			this.getNodeParameter('draftId', i, '', { extractValue: true }) as string,
 		);
 		if (operation === 'get') return json(await get(`/v1/drafts/${draftId}`));
+		if (operation === 'update') return json(await updateDraft.call(this, `/v1/drafts/${draftId}`, i));
 		if (operation === 'validate') {
 			const { body } = await ksefCanvasApiRequest.call(this, 'POST', `/v1/drafts/${draftId}/validate`, {
 				itemIndex: i,
@@ -199,6 +212,40 @@ async function run(
 		}
 	}
 
+	if (resource === 'archivedInvoice') {
+		if (operation === 'getAll') return list('/v1/archive/invoices', archiveFilters.call(this, i));
+		const invoiceId = (this.getNodeParameter('archivedInvoiceId', i) as string).trim();
+		const path = `/v1/archive/invoices/${encodeURIComponent(invoiceId)}`;
+		if (operation === 'get') return json(await get(path));
+		if (operation === 'downloadDocument') {
+			const documentType = this.getNodeParameter('archivedDocumentType', i) as string;
+			const { body, headers } = await ksefCanvasApiRequest.call(this, 'GET', `${path}/${documentType}`, {
+				binary: true,
+				itemIndex: i,
+				summaries: ARCHIVE_SUMMARIES,
+			});
+			const property = this.getNodeParameter('binaryPropertyName', i) as string;
+			const invoice = (await get(path)) as IDataObject;
+			const fileName = documentFileName(invoice.ksefNumber, headers, invoiceId, documentType);
+			const file = await this.helpers.prepareBinaryData(
+				Buffer.from(body as ArrayBuffer),
+				fileName,
+				MIME_TYPES[documentType],
+			);
+			const { ksefNumber, invoiceNumber } = invoice;
+			return [
+				{
+					json: { invoiceId, ksefNumber, invoiceNumber, documentType, fileName },
+					binary: { [property]: file },
+					pairedItem: { item: i },
+				},
+			];
+		}
+	}
+
+	if (resource === 'client' && operation === 'create') return json(await createClient.call(this, i));
+	if (resource === 'client' && operation === 'update') return json(await updateClient.call(this, i));
+
 	if (resource === 'client' || resource === 'product') {
 		const path = resource === 'client' ? '/v1/clients' : '/v1/products';
 		if (operation === 'getAll') {
@@ -216,19 +263,91 @@ async function run(
 	});
 }
 
+/** Filters of the KSeF archive, only the ones the user filled in. */
+function archiveFilters(this: IExecuteFunctions, i: number): IDataObject {
+	const filters = this.getNodeParameter('filters', i, {}) as IDataObject;
+	const qs: IDataObject = { direction: this.getNodeParameter('direction', i) as string };
+	for (const field of ['q', 'ksefNumber']) {
+		const value = String(filters[field] ?? '').trim();
+		if (value) qs[field] = value;
+	}
+	const from = toDate(filters.issueDateFrom, 'Issue Date From');
+	const to = toDate(filters.issueDateTo, 'Issue Date To');
+	if (from) qs.issueDateFrom = from;
+	if (to) qs.issueDateTo = to;
+	return qs;
+}
+
+function readDraftJson(this: IExecuteFunctions, parameter: string, i: number): IDataObject {
+	const raw = this.getNodeParameter(parameter, i) as string | IDataObject;
+	let data: IDataObject;
+	try {
+		data = typeof raw === 'string' ? (JSON.parse(raw) as IDataObject) : raw;
+	} catch {
+		throw new NodeOperationError(this.getNode(), 'Draft Data (JSON) is not valid JSON', { itemIndex: i });
+	}
+	if (!data || typeof data !== 'object' || Array.isArray(data)) {
+		throw new NodeOperationError(this.getNode(), 'Draft Data (JSON) must be an object', { itemIndex: i });
+	}
+	return data;
+}
+
+/** Reads the draft, puts the changes over it and sends it back whole with the version read (or the one given). */
+async function updateDraft(this: IExecuteFunctions, path: string, i: number): Promise<IDataObject> {
+	let changes: IDataObject;
+	if (this.getNodeParameter('inputMode', i) === 'json') {
+		changes = readDraftJson.call(this, 'draftChangesJson', i);
+	} else {
+		const fields = this.getNodeParameter('updateFields', i, {}) as Omit<DraftFieldsInput, 'lineItems'> & {
+			lineItems?: { item?: LineItemInput[] };
+		};
+		changes = buildDraftChanges({ ...fields, lineItems: fields.lineItems?.item ?? [] });
+	}
+	if (Object.keys(changes).length === 0) {
+		throw new NodeOperationError(this.getNode(), 'Fill in at least one field to update', { itemIndex: i });
+	}
+	const saved = (await ksefCanvasApiRequest.call(this, 'GET', path, { itemIndex: i })).body as IDataObject;
+	const version = Number(this.getNodeParameter('version', i, 0)) || Number(saved.version);
+	const { body } = await ksefCanvasApiRequest.call(this, 'PUT', path, {
+		body: { version, data: mergeDraftData(saved, changes) },
+		itemIndex: i,
+		summaries: { resource_conflict: 'The draft changed since it was read, or it was already issued' },
+	});
+	return body as IDataObject;
+}
+
+async function createClient(this: IExecuteFunctions, i: number): Promise<IDataObject> {
+	const { body } = await ksefCanvasApiRequest.call(this, 'POST', '/v1/clients', {
+		body: buildClientFields({
+			...(this.getNodeParameter('additionalFields', i, {}) as IDataObject),
+			name: this.getNodeParameter('clientName', i) as string,
+			nip: this.getNodeParameter('clientNip', i) as string,
+		}),
+		itemIndex: i,
+	});
+	return body as IDataObject;
+}
+
+async function updateClient(this: IExecuteFunctions, i: number): Promise<IDataObject> {
+	const path = `/v1/clients/${encodeURIComponent((this.getNodeParameter('clientId', i) as string).trim())}`;
+	const changes = buildClientFields(this.getNodeParameter('updateFields', i, {}) as IDataObject);
+	if (Object.keys(changes).length === 0) {
+		throw new NodeOperationError(this.getNode(), 'Fill in at least one field to update', { itemIndex: i });
+	}
+	const saved = (await ksefCanvasApiRequest.call(this, 'GET', path, { itemIndex: i })).body as IDataObject;
+	const version = Number(this.getNodeParameter('version', i, 0)) || Number(saved.version);
+	const { body } = await ksefCanvasApiRequest.call(this, 'PUT', path, {
+		body: { version, ...mergeClientFields(saved, changes) },
+		itemIndex: i,
+	});
+	return body as IDataObject;
+}
+
 async function createDraft(this: IExecuteFunctions, i: number): Promise<IDataObject> {
 	const inputMode = this.getNodeParameter('inputMode', i) as string;
 	let data: IDataObject;
 	if (inputMode === 'json') {
-		const raw = this.getNodeParameter('draftJson', i) as string | IDataObject;
-		try {
-			data = typeof raw === 'string' ? (JSON.parse(raw) as IDataObject) : raw;
-		} catch {
-			throw new NodeOperationError(this.getNode(), 'Draft Data (JSON) is not valid JSON', { itemIndex: i });
-		}
-		if (!data || typeof data !== 'object' || Array.isArray(data)) {
-			throw new NodeOperationError(this.getNode(), 'Draft Data (JSON) must be an object', { itemIndex: i });
-		}
+		data = readDraftJson.call(this, 'draftJson', i);
 	} else {
 		const lineItems = this.getNodeParameter('lineItems', i, {}) as { item?: LineItemInput[] };
 		const additional = this.getNodeParameter('additionalFields', i, {}) as DraftFieldsInput;
@@ -250,7 +369,7 @@ async function createDraft(this: IExecuteFunctions, i: number): Promise<IDataObj
 }
 
 // Draft states once an issue exists; a rejected draft may be fixed and issued again.
-const ISSUED_STATES = ['Queued', 'Submitting', 'Processing', 'Accepted', 'ManualReview'];
+const ISSUED_STATES = ['Queued', 'Submitting', 'Processing', 'Accepted', 'ManualReview', 'OutsideKsef'];
 
 /** The newest issue of a draft, from the firm's issues (newest first), looking at the latest 500. */
 async function findIssueOfDraft(this: IExecuteFunctions, draftId: string, i: number): Promise<IDataObject | undefined> {

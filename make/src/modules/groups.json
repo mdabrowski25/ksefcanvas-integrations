@@ -10,6 +10,7 @@
 		"label": "Drafts",
 		"modules": [
 			"createDraft",
+			"updateDraft",
 			"getDraft",
 			"validateDraft",
 			"previewDraft",
@@ -26,9 +27,19 @@
 		]
 	},
 	{
+		"label": "KSeF Archive",
+		"modules": [
+			"findArchivedInvoice",
+			"getArchivedInvoice",
+			"downloadArchivedDocument"
+		]
+	},
+	{
 		"label": "Clients and Products",
 		"modules": [
 			"findClient",
+			"createClient",
+			"updateClient",
 			"findProduct"
 		]
 	},

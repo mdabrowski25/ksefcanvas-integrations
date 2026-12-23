@@ -6,14 +6,20 @@ const { createHmac } = require('node:crypto');
 const {
 	buildDraftData,
 	documentFileName,
+	mergeDraftData,
 	parseProblem,
 	verifySignature,
 } = require('../dist/nodes/KsefCanvas/GenericFunctions.js');
 const { KsefCanvas } = require('../dist/nodes/KsefCanvas/KsefCanvas.node.js');
 const { KsefCanvasTrigger } = require('../dist/nodes/KsefCanvas/KsefCanvasTrigger.node.js');
 
+const { cases: draftUpdateCases } = require('../../docs/draft-update-cases.json');
+
 const DRAFT = '0b8f7c1e-5d3a-4f6b-9a2e-7c1d4e5f6a7b';
 const ISSUE = '9a1c2d3e-4f5a-6b7c-8d9e-0f1a2b3c4d5e';
+const CLIENT = '2d1c0b9a-8f7e-4d6c-9b5a-4f3e2d1c0b9a';
+const ARCHIVED = '4c3b2a19-0f8e-4d7c-8b6a-5f4e3d2c1b0a';
+const KSEF_NUMBER = '5252248481-20261217-0100A1B2C3D4-E5';
 
 function sign(secret, body, timestamp = Math.floor(Date.now() / 1000)) {
 	const mac = createHmac('sha256', secret).update(`${timestamp}.${body}`).digest('hex');
@@ -390,4 +396,199 @@ test('the trigger starts the workflow only for signed events of its type', async
 	const pinged = await trigger.webhook.call(ping);
 	assert.equal(pinged.workflowData, undefined);
 	assert.deepEqual(pinged.webhookResponse, { received: true, ignored: 'ping' });
+});
+
+for (const { name, saved, changes, data, error } of draftUpdateCases) {
+	test(`draft update: ${name}`, () => {
+		const before = structuredClone(saved);
+		if (error) {
+			assert.throws(() => mergeDraftData(saved, changes), (thrown) => thrown.message.startsWith(error));
+		} else {
+			assert.deepEqual(mergeDraftData(saved, changes), data);
+		}
+		assert.deepEqual(saved, before);
+	});
+}
+
+const savedDraft = draftUpdateCases[0].saved;
+
+test('update sends the whole draft back with the version it read', async () => {
+	const ctx = context({
+		parameters: {
+			resource: 'draft',
+			operation: 'update',
+			draftId: { mode: 'id', value: DRAFT },
+			inputMode: 'fields',
+			updateFields: { buyerNip: '774-000-14-54', notes: '', paymentDate: '2027-01-15' },
+			version: 0,
+		},
+		routes: {
+			[`GET /v1/drafts/${DRAFT}`]: { body: savedDraft },
+			[`PUT /v1/drafts/${DRAFT}`]: (request) => ({ body: { id: DRAFT, version: request.body.version + 1 } }),
+		},
+	});
+	const [[item]] = await new KsefCanvas().execute.call(ctx);
+	assert.deepEqual(item.json, { id: DRAFT, version: 5 });
+	const { version, data } = ctx.calls[1].body;
+	assert.equal(version, 4);
+	assert.equal(data.buyerNip, '7740001454');
+	assert.equal(data.paymentDate, '2027-01-15');
+	assert.equal(data.notes, savedDraft.notes);
+	assert.equal(data.sellerName, savedDraft.sellerName);
+	assert.deepEqual(data.lines.map((line) => Object.keys(line).length), [7]);
+	assert.ok(!('id' in data) && !('totals' in data));
+});
+
+test('update takes JSON changes and the version the user checked, and explains a conflict', async () => {
+	const ctx = context({
+		parameters: {
+			resource: 'draft',
+			operation: 'update',
+			draftId: { mode: 'id', value: DRAFT },
+			inputMode: 'json',
+			draftChangesJson: '{"paymentDate":null}',
+			version: 3,
+		},
+		routes: {
+			[`GET /v1/drafts/${DRAFT}`]: { body: savedDraft },
+			[`PUT /v1/drafts/${DRAFT}`]: { statusCode: 409, body: { code: 'resource_conflict', detail: 'Szkic zmienił się.' } },
+		},
+	});
+	await assert.rejects(new KsefCanvas().execute.call(ctx), {
+		message: 'The draft changed since it was read, or it was already issued (resource_conflict)',
+	});
+	assert.equal(ctx.calls[1].body.version, 3);
+	assert.equal(ctx.calls[1].body.data.paymentDate, null);
+	assert.equal(ctx.calls[1].body.data.notes, savedDraft.notes);
+});
+
+test('an update with nothing filled in stops before any request', async () => {
+	for (const parameters of [
+		{ resource: 'draft', draftId: DRAFT, inputMode: 'fields', updateFields: { notes: ' ', lineItems: {} } },
+		{ resource: 'draft', draftId: DRAFT, inputMode: 'json', draftChangesJson: '{}' },
+		{ resource: 'client', clientId: CLIENT, updateFields: { city: '' } },
+	]) {
+		const ctx = context({ parameters: { ...parameters, operation: 'update', version: 0 } });
+		await assert.rejects(new KsefCanvas().execute.call(ctx), /Fill in at least one field to update/);
+		assert.equal(ctx.calls.length, 0);
+	}
+});
+
+test('a client is created from the filled fields, and a saved NIP is explained', async () => {
+	const parameters = {
+		resource: 'client',
+		operation: 'create',
+		clientName: ' Odbiorca sp. z o.o. ',
+		clientNip: '525-224-84-81',
+		additionalFields: { city: 'Warszawa', postalCode: '', countryCode: 'pl' },
+	};
+	const created = context({ parameters, routes: { 'POST /v1/clients': { statusCode: 201, body: { id: CLIENT, version: 1 } } } });
+	const [[item]] = await new KsefCanvas().execute.call(created);
+	assert.deepEqual(item.json, { id: CLIENT, version: 1 });
+	assert.deepEqual(created.calls[0].body, { name: 'Odbiorca sp. z o.o.', nip: '5252248481', city: 'Warszawa', countryCode: 'PL' });
+
+	const duplicate = context({
+		parameters,
+		routes: { 'POST /v1/clients': { statusCode: 409, body: { code: 'duplicate_nip', detail: `Kontrahent „Odbiorca” (${CLIENT}) ma już ten NIP.` } } },
+	});
+	await assert.rejects(new KsefCanvas().execute.call(duplicate), (error) => {
+		assert.equal(error.message, 'A saved client already has this NIP (duplicate_nip)');
+		assert.ok(error.description.includes(CLIENT));
+		return true;
+	});
+});
+
+test('a client update keeps every field it does not change', async () => {
+	const saved = {
+		id: CLIENT,
+		version: 6,
+		name: 'Odbiorca',
+		nip: '5252248481',
+		address: 'ul. Przykładowa 1',
+		postalCode: '00-001',
+		city: 'Warszawa',
+		countryCode: 'PL',
+		detailsJson: '{"gln":"5901234123457"}',
+		isArchived: false,
+	};
+	const update = async (version) => {
+		const ctx = context({
+			parameters: { resource: 'client', operation: 'update', clientId: CLIENT, updateFields: { address: 'ul. Nowa 2', city: '' }, version },
+			routes: { [`GET /v1/clients/${CLIENT}`]: { body: saved }, [`PUT /v1/clients/${CLIENT}`]: { body: { id: CLIENT, version: 7 } } },
+		});
+		await new KsefCanvas().execute.call(ctx);
+		return ctx.calls[1].body;
+	};
+	assert.deepEqual(await update(0), {
+		version: 6,
+		name: 'Odbiorca',
+		nip: '5252248481',
+		address: 'ul. Nowa 2',
+		postalCode: '00-001',
+		city: 'Warszawa',
+		countryCode: 'PL',
+		detailsJson: '{"gln":"5901234123457"}',
+	});
+	assert.equal((await update(5)).version, 5);
+});
+
+test('the KSeF archive is searched with the filled filters only', async () => {
+	const ctx = context({
+		parameters: {
+			resource: 'archivedInvoice',
+			operation: 'getAll',
+			direction: 'purchases',
+			filters: { q: ' Dostawca ', ksefNumber: '', issueDateFrom: '2026-12-01T00:00:00Z' },
+			returnAll: true,
+		},
+		routes: { 'GET /v1/archive/invoices': { body: { items: [{ invoiceId: ARCHIVED }], page: 1, pageSize: 100, total: 1 } } },
+	});
+	const [items] = await new KsefCanvas().execute.call(ctx);
+	assert.deepEqual(items.map((x) => x.json), [{ invoiceId: ARCHIVED }]);
+	assert.deepEqual(ctx.calls[0].qs, { direction: 'purchases', q: 'Dostawca', issueDateFrom: '2026-12-01', page: 1, pageSize: 100 });
+});
+
+test('archived documents are named after the KSeF number, and a missing one is explained', async () => {
+	const parameters = {
+		resource: 'archivedInvoice',
+		operation: 'downloadDocument',
+		archivedInvoiceId: ARCHIVED,
+		archivedDocumentType: 'xml',
+		binaryPropertyName: 'data',
+	};
+	const ctx = context({
+		parameters,
+		routes: {
+			[`GET /v1/archive/invoices/${ARCHIVED}/xml`]: { body: new TextEncoder().encode('<Faktura/>').buffer },
+			[`GET /v1/archive/invoices/${ARCHIVED}`]: { body: { invoiceId: ARCHIVED, ksefNumber: KSEF_NUMBER, invoiceNumber: 'A/1' } },
+		},
+	});
+	const [[item]] = await new KsefCanvas().execute.call(ctx);
+	assert.deepEqual(item.json, { invoiceId: ARCHIVED, ksefNumber: KSEF_NUMBER, invoiceNumber: 'A/1', documentType: 'xml', fileName: `${KSEF_NUMBER}.xml` });
+	assert.equal(item.binary.data.mimeType, 'application/xml');
+	assert.equal(Buffer.from(item.binary.data.data, 'base64').toString(), '<Faktura/>');
+
+	const pending = context({
+		parameters,
+		routes: { [`GET /v1/archive/invoices/${ARCHIVED}/xml`]: { statusCode: 404, body: Buffer.from('{"code":"document_not_ready"}') } },
+	});
+	await assert.rejects(new KsefCanvas().execute.call(pending), {
+		message: 'KSeF Canvas has not downloaded this invoice from KSeF yet: try again later (document_not_ready)',
+	});
+});
+
+test('every operation in the menu has its parameters and is handled', () => {
+	const { properties } = new KsefCanvas().description;
+	const [resource, ...rest] = properties;
+	const menus = Object.fromEntries(
+		rest.filter((p) => p.name === 'operation').map((p) => [p.displayOptions.show.resource[0], p.options.map((o) => o.value)]),
+	);
+	assert.deepEqual(Object.keys(menus).sort(), resource.options.map((o) => o.value).sort());
+	assert.deepEqual(menus.archivedInvoice, ['downloadDocument', 'get', 'getAll']);
+	assert.deepEqual(menus.client, ['create', 'get', 'getAll', 'update']);
+	assert.ok(menus.draft.includes('update'));
+	for (const property of rest.filter((p) => p.name !== 'operation')) {
+		const { resource: [owner], operation } = property.displayOptions.show;
+		for (const value of operation) assert.ok(menus[owner].includes(value), `${property.name}: ${owner} has no ${value}`);
+	}
 });

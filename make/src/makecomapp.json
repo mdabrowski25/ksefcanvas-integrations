@@ -95,6 +95,22 @@
                     "scope": "modules/create-draft/create-draft.scope.iml.json"
                 }
             },
+            "updateDraft": {
+                "label": "Update Draft",
+                "description": "Changes the filled-in fields of a draft (szkic) that is not issued yet. Everything else in the draft stays.",
+                "moduleType": "action",
+                "actionCrud": "update",
+                "connection": "ksefcanvas",
+                "altConnection": null,
+                "codeFiles": {
+                    "communication": "modules/update-draft/update-draft.communication.iml.json",
+                    "staticParams": "modules/update-draft/update-draft.static-params.iml.json",
+                    "mappableParams": "modules/update-draft/update-draft.mappable-params.iml.json",
+                    "interface": "modules/update-draft/update-draft.interface.iml.json",
+                    "samples": "modules/update-draft/update-draft.samples.iml.json",
+                    "scope": "modules/update-draft/update-draft.scope.iml.json"
+                }
+            },
             "getDraft": {
                 "label": "Get Draft",
                 "description": "Returns a draft (szkic) with its line items and totals.",
@@ -191,6 +207,53 @@
                     "scope": "modules/download-document/download-document.scope.iml.json"
                 }
             },
+            "getArchivedInvoice": {
+                "label": "Get Invoice from KSeF Archive",
+                "description": "Returns one of the firm's invoices in KSeF, sales or purchase, also one issued in another program. The key needs the archive:read scope.",
+                "moduleType": "action",
+                "actionCrud": "read",
+                "connection": "ksefcanvas",
+                "altConnection": null,
+                "codeFiles": {
+                    "communication": "modules/get-archived-invoice/get-archived-invoice.communication.iml.json",
+                    "staticParams": "modules/get-archived-invoice/get-archived-invoice.static-params.iml.json",
+                    "mappableParams": "modules/get-archived-invoice/get-archived-invoice.mappable-params.iml.json",
+                    "interface": "modules/get-archived-invoice/get-archived-invoice.interface.iml.json",
+                    "samples": "modules/get-archived-invoice/get-archived-invoice.samples.iml.json",
+                    "scope": "modules/get-archived-invoice/get-archived-invoice.scope.iml.json"
+                }
+            },
+            "downloadArchivedDocument": {
+                "label": "Download Document from KSeF Archive",
+                "description": "Downloads the PDF or the original XML of one of the firm's invoices in KSeF. The key needs the archive:read scope.",
+                "moduleType": "action",
+                "actionCrud": "read",
+                "connection": "ksefcanvas",
+                "altConnection": null,
+                "codeFiles": {
+                    "communication": "modules/download-archived-document/download-archived-document.communication.iml.json",
+                    "staticParams": "modules/download-archived-document/download-archived-document.static-params.iml.json",
+                    "mappableParams": "modules/download-archived-document/download-archived-document.mappable-params.iml.json",
+                    "interface": "modules/download-archived-document/download-archived-document.interface.iml.json",
+                    "samples": "modules/download-archived-document/download-archived-document.samples.iml.json",
+                    "scope": "modules/download-archived-document/download-archived-document.scope.iml.json"
+                }
+            },
+            "findArchivedInvoice": {
+                "label": "Find Invoice in KSeF Archive",
+                "description": "Searches the firm's invoices in KSeF, sales or purchases, also those issued in another program, newest first. The key needs the archive:read scope.",
+                "moduleType": "search",
+                "connection": "ksefcanvas",
+                "altConnection": null,
+                "codeFiles": {
+                    "communication": "modules/find-archived-invoice/find-archived-invoice.communication.iml.json",
+                    "staticParams": "modules/find-archived-invoice/find-archived-invoice.static-params.iml.json",
+                    "mappableParams": "modules/find-archived-invoice/find-archived-invoice.mappable-params.iml.json",
+                    "interface": "modules/find-archived-invoice/find-archived-invoice.interface.iml.json",
+                    "samples": "modules/find-archived-invoice/find-archived-invoice.samples.iml.json",
+                    "scope": "modules/find-archived-invoice/find-archived-invoice.scope.iml.json"
+                }
+            },
             "findClient": {
                 "label": "Find Client",
                 "description": "Searches saved clients (kontrahenci), newest first.",
@@ -204,6 +267,38 @@
                     "interface": "modules/find-client/find-client.interface.iml.json",
                     "samples": "modules/find-client/find-client.samples.iml.json",
                     "scope": "modules/find-client/find-client.scope.iml.json"
+                }
+            },
+            "createClient": {
+                "label": "Create Client",
+                "description": "Saves a new client (kontrahent) in KSeF Canvas. A NIP that is already saved is refused. The key needs the clients:write scope.",
+                "moduleType": "action",
+                "actionCrud": "create",
+                "connection": "ksefcanvas",
+                "altConnection": null,
+                "codeFiles": {
+                    "communication": "modules/create-client/create-client.communication.iml.json",
+                    "staticParams": "modules/create-client/create-client.static-params.iml.json",
+                    "mappableParams": "modules/create-client/create-client.mappable-params.iml.json",
+                    "interface": "modules/create-client/create-client.interface.iml.json",
+                    "samples": "modules/create-client/create-client.samples.iml.json",
+                    "scope": "modules/create-client/create-client.scope.iml.json"
+                }
+            },
+            "updateClient": {
+                "label": "Update Client",
+                "description": "Changes the filled-in fields of a saved client (kontrahent). Everything else stays. The key needs the clients:write and invoices:read scopes.",
+                "moduleType": "action",
+                "actionCrud": "update",
+                "connection": "ksefcanvas",
+                "altConnection": null,
+                "codeFiles": {
+                    "communication": "modules/update-client/update-client.communication.iml.json",
+                    "staticParams": "modules/update-client/update-client.static-params.iml.json",
+                    "mappableParams": "modules/update-client/update-client.mappable-params.iml.json",
+                    "interface": "modules/update-client/update-client.interface.iml.json",
+                    "samples": "modules/update-client/update-client.samples.iml.json",
+                    "scope": "modules/update-client/update-client.scope.iml.json"
                 }
             },
             "findProduct": {
@@ -285,6 +380,15 @@
                     "communication": "rpcs/list-issue-options/list-issue-options.communication.iml.json",
                     "params": "rpcs/list-issue-options/list-issue-options.params.iml.json"
                 }
+            },
+            "listClientOptions": {
+                "label": "List Clients",
+                "connection": "ksefcanvas",
+                "altConnection": null,
+                "codeFiles": {
+                    "communication": "rpcs/list-client-options/list-client-options.communication.iml.json",
+                    "params": "rpcs/list-client-options/list-client-options.params.iml.json"
+                }
             }
         },
         "function": {
@@ -298,6 +402,18 @@
                 "codeFiles": {
                     "code": "functions/ksef-draft-data/ksef-draft-data.code.js",
                     "test": "functions/ksef-draft-data/ksef-draft-data.test.js"
+                }
+            },
+            "ksefDraftUpdate": {
+                "codeFiles": {
+                    "code": "functions/ksef-draft-update/ksef-draft-update.code.js",
+                    "test": "functions/ksef-draft-update/ksef-draft-update.test.js"
+                }
+            },
+            "ksefClientField": {
+                "codeFiles": {
+                    "code": "functions/ksef-client-field/ksef-client-field.code.js",
+                    "test": "functions/ksef-client-field/ksef-client-field.test.js"
                 }
             },
             "ksefFileName": {

@@ -46,7 +46,7 @@ export class KsefCanvasApi implements ICredentialType {
 			default: '',
 			required: true,
 			description:
-				'Create a key in KSeF Canvas under Ustawienia → Integracje → API. The trigger needs the webhooks:write and invoices:read scopes, and issuing invoices needs invoices:issue.',
+				'Create a key in KSeF Canvas under Integracje → API. The trigger needs the webhooks:write and invoices:read scopes, issuing invoices needs invoices:issue, the KSeF archive needs archive:read and saving clients needs clients:write.',
 		},
 	];
 

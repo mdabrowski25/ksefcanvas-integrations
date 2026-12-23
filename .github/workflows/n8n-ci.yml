@@ -2,10 +2,10 @@ name: n8n CI
 
 on:
   pull_request:
-    paths: ["n8n/**", ".github/workflows/n8n-ci.yml"]
+    paths: ["n8n/**", "docs/**", ".github/workflows/n8n-ci.yml"]
   push:
     branches: [main]
-    paths: ["n8n/**", ".github/workflows/n8n-ci.yml"]
+    paths: ["n8n/**", "docs/**", ".github/workflows/n8n-ci.yml"]
 
 # Cancel in-progress runs for the same branch/PR to avoid wasting CI minutes.
 concurrency:

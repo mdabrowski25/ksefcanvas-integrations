@@ -1,0 +1,119 @@
+[
+	{
+		"name": "source",
+		"type": "text",
+		"label": "Source"
+	},
+	{
+		"name": "invoiceId",
+		"type": "text",
+		"label": "Archived Invoice ID"
+	},
+	{
+		"name": "ksefNumber",
+		"type": "text",
+		"label": "KSeF Number"
+	},
+	{
+		"name": "invoiceNumber",
+		"type": "text",
+		"label": "Invoice Number"
+	},
+	{
+		"name": "issueDate",
+		"type": "text",
+		"label": "Issue Date"
+	},
+	{
+		"name": "sales",
+		"type": "boolean",
+		"label": "Sales Invoice"
+	},
+	{
+		"name": "purchase",
+		"type": "boolean",
+		"label": "Purchase Invoice"
+	},
+	{
+		"name": "seller",
+		"type": "collection",
+		"label": "Seller",
+		"spec": [
+			{
+				"name": "identifierType",
+				"type": "text",
+				"label": "Identifier Type"
+			},
+			{
+				"name": "identifier",
+				"type": "text",
+				"label": "Identifier (NIP)"
+			},
+			{
+				"name": "name",
+				"type": "text",
+				"label": "Name"
+			}
+		]
+	},
+	{
+		"name": "buyer",
+		"type": "collection",
+		"label": "Buyer",
+		"spec": [
+			{
+				"name": "identifierType",
+				"type": "text",
+				"label": "Identifier Type"
+			},
+			{
+				"name": "identifier",
+				"type": "text",
+				"label": "Identifier (NIP)"
+			},
+			{
+				"name": "name",
+				"type": "text",
+				"label": "Name"
+			}
+		]
+	},
+	{
+		"name": "netGrosz",
+		"type": "integer",
+		"label": "Net Total (grosz)"
+	},
+	{
+		"name": "vatGrosz",
+		"type": "integer",
+		"label": "VAT Total (grosz)"
+	},
+	{
+		"name": "grossGrosz",
+		"type": "integer",
+		"label": "Gross Total (grosz)"
+	},
+	{
+		"name": "currency",
+		"type": "text",
+		"label": "Currency"
+	},
+	{
+		"name": "acquisitionDate",
+		"type": "date",
+		"label": "KSeF Number Assigned At"
+	},
+	{
+		"name": "documents",
+		"type": "array",
+		"label": "Documents",
+		"spec": {
+			"type": "text"
+		}
+	},
+	{
+		"name": "issueId",
+		"type": "text",
+		"label": "Issue ID (issued through KSeF Canvas)"
+	}
+]
