@@ -26,8 +26,8 @@ Test, no legal effect) with the `KSEFCANVAS_ENVIRONMENT=test` environment variab
 | Action | `download_document` | Download Invoice Document | `GET /v1/issues/{id}/pdf`, `/xml`, `/upo` (file) |
 | Action | `create_client` | Create Client | `POST /v1/clients` |
 | Action | `update_client` | Update Client | `PUT /v1/clients/{id}` |
-| Action | `get_archived_invoice` | Get Invoice from KSeF Archive | `GET /v1/archive/invoices/{id}` |
-| Action | `download_archived_document` | Download Document from KSeF Archive | `GET /v1/archive/invoices/{id}/pdf`, `/xml` (file) |
+| Action | `get_archived_invoice` | Get Invoice From KSeF Archive | `GET /v1/archive/invoices/{id}` |
+| Action | `download_archived_document` | Download Document From KSeF Archive | `GET /v1/archive/invoices/{id}/pdf`, `/xml` (file) |
 | Search | `find_client` | Find Client | `GET /v1/clients?q=` |
 | Search | `find_product` | Find Product | `GET /v1/products?q=` |
 | Search | `find_issue` | Find Issued Invoice | `GET /v1/issues/{id}` (404 = not found) |
