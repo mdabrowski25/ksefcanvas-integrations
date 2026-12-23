@@ -3,9 +3,9 @@
 Connectors for [KSeF Canvas](https://ksefcanvas.pl), Polish B2B invoicing on KSeF (Krajowy System e-Faktur, the national
 e-invoicing system), for the most common automation platforms:
 
-| Folder | Platform | Package or app |
+| Source | Platform | Package or app |
 | --- | --- | --- |
-| [`n8n/`](n8n/) | n8n | Community node `n8n-nodes-ksefcanvas` on npm |
+| [n8n-nodes-ksefcanvas](https://github.com/mdabrowski25/n8n-nodes-ksefcanvas) (own repository) | n8n | Community node `n8n-nodes-ksefcanvas` on npm |
 | [`zapier/`](zapier/) | Zapier | Zapier Platform CLI app |
 | [`make/`](make/) | Make | Make custom app |
 
@@ -25,7 +25,7 @@ own. The API is available on the Studio and Firma plans.
 
 ## Support
 
-Questions and problems with a connector: support@ksefcanvas.pl, or an issue in this repository. Quote the trace ID from
+Questions and problems with a connector: support@ksefcanvas.pl, or an issue in its repository. Quote the trace ID from
 the error message.
 
 ## License

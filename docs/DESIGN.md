@@ -1,6 +1,8 @@
 # KSeF Canvas for n8n, Make and Zapier: design
 
-One feature set, three platforms. Each module is a thin client of the KSeF Canvas public API v1. The API decides
+One feature set, three platforms. The Zapier and Make modules are in this repository, the n8n module in
+[n8n-nodes-ksefcanvas](https://github.com/mdabrowski25/n8n-nodes-ksefcanvas), because n8n verifies only packages with a
+repository of their own. Each module is a thin client of the KSeF Canvas public API v1. The API decides
 everything (validation, numbering, KSeF readiness, limits); a module only maps fields, calls the API and shows its errors.
 The contract is [openapi-v1.json](openapi-v1.json) (a copy of `GET https://api.ksefcanvas.pl/v1/openapi.json`).
 
@@ -244,7 +246,9 @@ needs the scope `archive:read`.
 - No runtime dependencies beyond what the platform provides, where the platform allows it (n8n verified nodes must have
   none). Pin exact dev dependency versions and commit the lockfile.
 - Never log or echo keys or webhook secrets. Store them only in the platform's credential or subscription storage.
-- A change of an action's behaviour starts in this file, then goes to all three modules in one pull request.
-- Unit tests run offline with mocked HTTP. Nothing in this repository calls production KSeF Canvas from tests.
+- A change of an action's behaviour starts in this file, then goes to all three modules: Zapier and Make in one pull request
+  here, n8n in its own repository at the same time. The n8n repository keeps a copy of
+  [draft-update-cases.json](draft-update-cases.json) in `test/`: change both files together.
+- Unit tests run offline with mocked HTTP. Nothing in these repositories calls production KSeF Canvas from tests.
 - Each module has its own README in English with setup, local testing against the test environment and the owner's
   publishing steps.
