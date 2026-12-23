@@ -2,8 +2,9 @@
 // and checks the limits Make documents for custom IML functions.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
 import vm from 'node:vm';
-import { code, loadProject } from '../scripts/lib/project.mjs';
+import { DOCS_DIR, code, loadProject, readJson } from '../scripts/lib/project.mjs';
 
 const project = loadProject();
 const ids = Object.keys(project.makecomapp.components.function);
@@ -35,6 +36,16 @@ for (const id of ids) {
 		assert.equal([...source.matchAll(/^function /gm)].length, 1);
 		assert.doesNotMatch(source, /\brequire\(|\bimport\b|\bfetch\(|process\./, 'no Node or network APIs');
 		assert.equal(typeof load(id)[id], 'function');
+	});
+}
+
+for (const { name, saved, changes, data, error } of readJson(join(DOCS_DIR, 'draft-update-cases.json')).cases) {
+	test(`ksefDraftUpdate, case shared with n8n and Zapier: ${name}`, () => {
+		const { ksefDraftUpdate } = load('ksefDraftUpdate');
+		const before = structuredClone(saved);
+		if (error) assert.throws(() => ksefDraftUpdate(saved, changes, 'json'), (e) => e.message.startsWith(error));
+		else assert.deepEqual(JSON.parse(JSON.stringify(ksefDraftUpdate(saved, changes, 'json'))), data);
+		assert.deepEqual(saved, before, 'the saved draft is not changed');
 	});
 }
 

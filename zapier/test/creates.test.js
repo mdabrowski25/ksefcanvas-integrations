@@ -204,6 +204,16 @@ describe('issue_draft', () => {
     expect(result).toMatchObject({ alreadyIssued: false, replay: false, version: 5 });
   });
 
+  it('treats a draft issued without KSeF as issued', async () => {
+    api().get(`/v1/drafts/${samples.draft.id}`).reply(200, { ...samples.draft, state: 'OutsideKsef', version: 4 });
+    api()
+      .get('/v1/issues')
+      .query({ page: 1, pageSize: 100 })
+      .reply(200, { items: [{ ...samples.issueSummary, state: 'OutsideKsef' }], page: 1, pageSize: 100, total: 1 });
+
+    expect(await perform('issue_draft', { draftId: samples.draft.id })).toMatchObject({ alreadyIssued: true, state: 'OutsideKsef' });
+  });
+
   it('stops after 5 pages when the issued draft has no issue among the newest', async () => {
     api().get(`/v1/drafts/${samples.draft.id}`).reply(200, { ...samples.draft, state: 'Accepted' });
     const page = Array.from({ length: 100 }, (_, i) => ({ ...samples.issueSummary, id: `other-${i}`, draftId: `d-${i}` }));
@@ -246,6 +256,13 @@ describe('other draft actions', () => {
     const result = await perform('validate_draft', { draftId: samples.draft.id });
 
     expect(result).toMatchObject({ id: samples.draft.id, valid: false, problems: 'buyerNip: Podaj NIP nabywcy.' });
+  });
+
+  it('gets an archived invoice', async () => {
+    const { invoiceId } = samples.archivedInvoice;
+    api().get(`/v1/archive/invoices/${invoiceId}`).reply(200, samples.archivedInvoice);
+
+    expect(await perform('get_archived_invoice', { invoiceId })).toEqual({ id: invoiceId, ...samples.archivedInvoice });
   });
 
   it('gets an issue', async () => {
@@ -326,6 +343,32 @@ describe('documents', () => {
 
     expect(error).toMatchObject({ code: 'document_not_ready', status: 404 });
     expect(error.message).toMatch(/^The document is not ready yet/);
+  });
+
+  it('stashes an archived document under the KSeF number', async () => {
+    const { invoiceId, ksefNumber } = samples.archivedInvoice;
+    api().get(`/v1/archive/invoices/${invoiceId}`).reply(200, samples.archivedInvoice);
+    api()
+      .get(`/v1/archive/invoices/${invoiceId}/xml`)
+      .reply(200, '<Faktura/>', { 'Content-Type': 'application/xml' });
+    mockStash();
+
+    const result = await perform('download_archived_document', { invoiceId, documentType: 'xml' });
+
+    expect(result).toMatchObject({ id: invoiceId, ksefNumber, documentType: 'xml', fileName: `${ksefNumber}.xml`, contentType: 'application/xml' });
+    expect(uploaded).toContain('<Faktura/>');
+  });
+
+  it('explains an archived invoice that is not downloaded yet, and one without a PDF', async () => {
+    const { invoiceId } = samples.archivedInvoice;
+    const download = async (status, code) => {
+      api().get(`/v1/archive/invoices/${invoiceId}`).reply(200, samples.archivedInvoice);
+      api().get(`/v1/archive/invoices/${invoiceId}/pdf`).reply(...problem(status, code, 'Opis.'));
+      return parseError(await perform('download_archived_document', { invoiceId, documentType: 'pdf' }).catch((e) => e));
+    };
+
+    expect((await download(404, 'document_not_ready')).message).toMatch(/^KSeF Canvas has not downloaded this invoice from KSeF yet/);
+    expect((await download(409, 'ksef_visualization_unsupported')).message).toMatch(/^KSeF Canvas cannot make a PDF/);
   });
 
   it('stashes the draft preview PDF', async () => {

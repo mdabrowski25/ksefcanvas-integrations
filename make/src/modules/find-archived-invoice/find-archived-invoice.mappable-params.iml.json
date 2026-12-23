@@ -1,0 +1,60 @@
+[
+	{
+		"name": "direction",
+		"type": "select",
+		"label": "Direction",
+		"required": true,
+		"default": "sales",
+		"help": "Invoices the firm issued (sales) or received from suppliers (purchases).",
+		"options": [
+			{
+				"label": "Sales (sprzedaż)",
+				"value": "sales"
+			},
+			{
+				"label": "Purchases (zakupy)",
+				"value": "purchases"
+			}
+		]
+	},
+	{
+		"name": "q",
+		"type": "text",
+		"label": "Search",
+		"help": "Part of the other party's name, a NIP, an invoice number or a KSeF number. Leave empty to list all.",
+		"validate": {
+			"max": 100
+		}
+	},
+	{
+		"name": "ksefNumber",
+		"type": "text",
+		"label": "KSeF Number",
+		"help": "The exact KSeF number."
+	},
+	{
+		"name": "issueDateFrom",
+		"type": "date",
+		"time": false,
+		"label": "Issue Date From",
+		"help": "Issue date (data wystawienia), this day included. Sent as YYYY-MM-DD in Polish time."
+	},
+	{
+		"name": "issueDateTo",
+		"type": "date",
+		"time": false,
+		"label": "Issue Date To",
+		"help": "Issue date (data wystawienia), this day included. Sent as YYYY-MM-DD in Polish time."
+	},
+	{
+		"name": "limit",
+		"type": "uinteger",
+		"label": "Limit",
+		"required": true,
+		"default": 10,
+		"validate": {
+			"min": 1
+		},
+		"help": "The maximum number of results to return during one execution cycle."
+	}
+]

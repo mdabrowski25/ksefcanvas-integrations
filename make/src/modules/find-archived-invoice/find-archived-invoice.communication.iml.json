@@ -1,0 +1,27 @@
+{
+	"url": "/v1/archive/invoices",
+	"method": "GET",
+	"qs": {
+		"direction": "{{parameters.direction}}",
+		"q": "{{parameters.q}}",
+		"ksefNumber": "{{parameters.ksefNumber}}",
+		"issueDateFrom": "{{if(parameters.issueDateFrom, formatDate(parameters.issueDateFrom, 'YYYY-MM-DD', 'Europe/Warsaw'), emptystring)}}",
+		"issueDateTo": "{{if(parameters.issueDateTo, formatDate(parameters.issueDateTo, 'YYYY-MM-DD', 'Europe/Warsaw'), emptystring)}}",
+		"page": 1,
+		"pageSize": 100
+	},
+	"pagination": {
+		"qs": {
+			"page": "{{pagination.page}}"
+		},
+		"condition": "{{body.page * body.pageSize < body.total}}"
+	},
+	"response": {
+		"iterate": "{{body.items}}",
+		"output": "{{item}}",
+		"limit": "{{parameters.limit}}",
+		"error": {
+			"message": "{{ksefErrorMessage(statusCode, body, get(headers, 'retry-after'), 'archive:read')}}"
+		}
+	}
+}

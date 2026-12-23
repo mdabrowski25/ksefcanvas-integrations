@@ -1,0 +1,27 @@
+[
+	{
+		"name": "invoiceId",
+		"type": "text",
+		"label": "Archived Invoice ID",
+		"required": true,
+		"help": "Map it from Find Invoice in KSeF Archive. It is not an issue ID."
+	},
+	{
+		"name": "documentType",
+		"type": "select",
+		"label": "Document Type",
+		"required": true,
+		"default": "pdf",
+		"help": "Invoice PDF is made by KSeF Canvas from the XML, with the KSeF number and QR code; Invoice XML is the original from KSeF.",
+		"options": [
+			{
+				"label": "Invoice PDF",
+				"value": "pdf"
+			},
+			{
+				"label": "Invoice XML",
+				"value": "xml"
+			}
+		]
+	}
+]

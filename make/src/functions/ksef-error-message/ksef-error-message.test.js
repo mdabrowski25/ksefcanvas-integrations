@@ -6,11 +6,20 @@ it('puts an English summary before the Polish detail and the code', () => {
 	);
 });
 
+it('explains an archived invoice that is not downloaded yet, and the update conflicts', () => {
+	assert.strictEqual(
+		ksefErrorMessage(404, { code: 'document_not_ready' }, undefined, 'archive:read'),
+		'[404] KSeF Canvas has not downloaded this invoice from KSeF yet. Try again later. (code: document_not_ready)'
+	);
+	assert.strictEqual(ksefErrorMessage(409, { code: 'duplicate_nip', detail: 'Ten NIP ma już kontrahent.' }, undefined, 'clients:write'), '[409] A client with this NIP is already saved. Ten NIP ma już kontrahent. (code: duplicate_nip)');
+	assert.strictEqual(ksefErrorMessage(409, { code: 'client_version_conflict' }, undefined, 'clients:write'), '[409] The client changed since its version was read. (code: client_version_conflict)');
+});
+
 it('names the missing scope', () => {
 	const body = { status: 403, detail: 'Klucz nie ma wymaganego zakresu.', code: 'insufficient_scope' };
 	assert.strictEqual(
 		ksefErrorMessage(403, body, undefined, 'invoices:issue'),
-		'[403] The API key lacks the invoices:issue scope. Create a key in KSeF Canvas under Ustawienia → Integracje → API with that scope. Klucz nie ma wymaganego zakresu. (code: insufficient_scope)'
+		'[403] The API key lacks the invoices:issue scope. Create a key in KSeF Canvas under Integracje → API with that scope. Klucz nie ma wymaganego zakresu. (code: insufficient_scope)'
 	);
 });
 

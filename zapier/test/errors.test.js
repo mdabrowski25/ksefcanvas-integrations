@@ -47,6 +47,10 @@ describe('error mapping', () => {
     expect(requiredScope('POST', `${base}/v1/drafts/abc/validate`)).toBe('drafts:write');
     expect(requiredScope('GET', `${base}/v1/drafts/abc`)).toBe('invoices:read');
     expect(requiredScope('GET', `${base}/v1/issues/abc/pdf`)).toBe('invoices:read');
+    expect(requiredScope('GET', `${base}/v1/clients/abc`)).toBe('invoices:read');
+    expect(requiredScope('POST', `${base}/v1/clients`)).toBe('clients:write');
+    expect(requiredScope('PUT', `${base}/v1/clients/abc`)).toBe('clients:write');
+    expect(requiredScope('GET', `${base}/v1/archive/invoices/abc/pdf`)).toBe('archive:read');
     expect(requiredScope('GET', `${base}/v1/key`)).toBeNull();
   });
 
@@ -63,7 +67,7 @@ describe('error mapping', () => {
     );
 
     expect(error).toMatchObject({ code: 'webhook_limit_reached', status: 409 });
-    expect(error.message).toContain('Remove unused webhooks in KSeF Canvas under Ustawienia → Integracje → API');
+    expect(error.message).toContain('Remove unused webhooks in KSeF Canvas under Integracje → API');
     expect(error.message).not.toContain('Firma');
   });
 

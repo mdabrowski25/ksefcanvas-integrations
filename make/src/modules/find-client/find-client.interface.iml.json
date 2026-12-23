@@ -10,6 +10,11 @@
 		"label": "Firm ID"
 	},
 	{
+		"name": "version",
+		"type": "uinteger",
+		"label": "Version"
+	},
+	{
 		"name": "name",
 		"type": "text",
 		"label": "Name"

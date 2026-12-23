@@ -12,22 +12,29 @@ the contract [../docs/openapi-v1.json](../docs/openapi-v1.json).
 | Instant trigger | `invoiceAccepted` | Invoice Accepted in KSeF | webhook `invoice.accepted`, then `GET /v1/issues/{id}` |
 | Instant trigger | `invoiceRejected` | Invoice Rejected by KSeF | webhook `invoice.rejected`, then `GET /v1/issues/{id}` |
 | Action | `createDraft` | Create Draft | `POST /v1/drafts` |
+| Action | `updateDraft` | Update Draft | `GET`, then `PUT /v1/drafts/{id}` (see below) |
 | Action | `getDraft` | Get Draft | `GET /v1/drafts/{id}` |
 | Action | `validateDraft` | Validate Draft | `POST /v1/drafts/{id}/validate` |
 | Action | `previewDraft` | Preview Draft PDF | `POST /v1/drafts/{id}/preview` (file) |
 | Action | `issueDraft` | Issue Invoice in KSeF | `POST /v1/drafts/{id}/issue` (see below) |
 | Action | `getIssue` | Get Issue Status | `GET /v1/issues/{id}` |
 | Action | `downloadDocument` | Download Invoice Document | `GET /v1/issues/{id}/pdf`, `/xml` or `/upo` (file) |
+| Action | `createClient` | Create Client | `POST /v1/clients` |
+| Action | `updateClient` | Update Client | `GET`, then `PUT /v1/clients/{id}` (see below) |
+| Action | `getArchivedInvoice` | Get Invoice from KSeF Archive | `GET /v1/archive/invoices/{id}` |
+| Action | `downloadArchivedDocument` | Download Document from KSeF Archive | `GET /v1/archive/invoices/{id}/pdf` or `/xml` (file) |
+| Search | `findArchivedInvoice` | Find Invoice in KSeF Archive | `GET /v1/archive/invoices` |
 | Search | `findClient` | Find Client | `GET /v1/clients?q=` |
 | Search | `findProduct` | Find Product | `GET /v1/products?q=` |
 | Search | `listDrafts` | List Drafts | `GET /v1/drafts` |
 | Search | `listIssues` | List Issued Invoices | `GET /v1/issues` |
 | Universal | `makeApiCall` | Make an API Call | any path relative to the API host |
-| RPC | `listDraftOptions`, `listIssueOptions` | | `GET /v1/drafts`, `GET /v1/issues` (the Draft ID / Issue ID dropdowns) |
+| RPC | `listDraftOptions`, `listIssueOptions`, `listClientOptions` | | `GET /v1/drafts`, `GET /v1/issues`, `GET /v1/clients` (the Draft ID, Issue ID and Client ID dropdowns) |
 | Webhooks | `invoiceAccepted`, `invoiceRejected` | | attach `POST /v1/webhooks`, detach `DELETE /v1/webhooks/{id}` |
 
 - **Base**: the host comes from the connection's environment (`live` → `https://api.ksefcanvas.pl`, `test` →
-  `https://staging-api.ksefcanvas.pl`), the key goes in `Authorization: Bearer`, and the header is masked in Make's logs.
+  `https://staging-api.ksefcanvas.pl`), the key goes in `Authorization: Bearer`, and the header is masked in Make's logs. `Accept`
+  includes JSON also for downloads, because the API writes its error body only when the request accepts JSON.
 - **Errors**: every module turns the API's `application/problem+json` into one message: an English summary chosen by
   `code`, then the API's Polish `detail`, the 422 `errors[]` as `field: message`, the `code` and `traceId`. A 403
   `insufficient_scope` names the scope the module needs; a 429 says `Retry-After`. No generic error type is set, so Make
@@ -39,7 +46,7 @@ the contract [../docs/openapi-v1.json](../docs/openapi-v1.json).
   the event fields (`eventId`, `eventType`, `livemode`, `createdAt`, `issueId`, `draftId`, `invoiceNumber`, `state`,
   `ksefNumber`, `rejection`) and the full issue from `GET /v1/issues/{issueId}` under `issue`.
 - **Issue Invoice in KSeF**: without a Draft Version it reads the draft first. If the draft is already issued (`Queued`,
-  `Submitting`, `Processing`, `Accepted`, `ManualReview`) it does not issue again: it finds the draft's issue in
+  `Submitting`, `Processing`, `Accepted`, `ManualReview`, `OutsideKsef`) it does not issue again: it finds the draft's issue in
   `GET /v1/issues` (up to 5 pages of 100) and returns `{issueId, draftId, state, replay: true, alreadyIssued: true}`.
   Otherwise it sends `{"version"}` with `Idempotency-Key: <draftId>:<version>` (or the advanced Idempotency Key). In a
   scenario, map **Version** from Create Draft into **Draft Version**: a retried run then sends the same key and gets the
@@ -47,11 +54,19 @@ the contract [../docs/openapi-v1.json](../docs/openapi-v1.json).
 - **Create Draft**: Input Mode "Fields" (the DESIGN fields, in DESIGN order) or "Draft Data (JSON)" (sent as `data`
   unchanged). Only filled fields are sent; NIP spaces and dashes are removed; Net Unit Price is sent as
   `netUnitPriceGrosz = round(value × 100)`; dates use Make's date picker and are sent as `YYYY-MM-DD` in Polish time.
-- **Files**: Preview Draft PDF and Download Invoice Document return Make files (`fileName` + `data`), named
-  `FV_2026_11_0042.pdf`, `FV_2026_11_0042.xml`, `UPO-FV_2026_11_0042.xml` and `draft-preview-<draftId>.pdf`.
+- **Update Draft** and **Update Client**: the API replaces the whole record and clears what is left out, so both read the record
+  first, put the filled fields over it and send it back with the version read (or the version given: map it from an earlier
+  step to have the API refuse the update when someone changed the record in between). An empty field keeps its saved value; in
+  Draft Data (JSON) `null` clears a field. New line items replace all saved lines; if a saved line has a detail the fields
+  cannot carry (for example a GTU code), the module stops and names it. Rules: `../docs/DESIGN.md`, "Update draft".
+- **KSeF archive**: KSeF Canvas's read-only copy of the firm's invoices in KSeF, sales and purchases, also those issued in
+  another program. It is filled in the background, so a new invoice can appear with a delay. `invoiceId` is not an issue ID.
+- **Files**: Preview Draft PDF, Download Invoice Document and Download Document from KSeF Archive return Make files
+  (`fileName` + `data`), named `FV_2026_11_0042.pdf`, `FV_2026_11_0042.xml`, `UPO-FV_2026_11_0042.xml` and
+  `draft-preview-<draftId>.pdf`; archived documents are named after the KSeF number.
 
-Five small custom IML functions (`src/functions/`) do what IML expressions cannot: `ksefErrorMessage`, `ksefDraftData`,
-`ksefFileName`, `ksefFindIssue` and `ksefExistingIssueId`. Each has a Make test file (`*.test.js`, Make's
+Seven small custom IML functions (`src/functions/`) do what IML expressions cannot: `ksefErrorMessage`, `ksefDraftData`,
+`ksefDraftUpdate`, `ksefClientField`, `ksefFileName`, `ksefFindIssue` and `ksefExistingIssueId`. Each has a Make test file (`*.test.js`, Make's
 "Run IML test" format), which `npm test` also runs.
 
 ### Webhook signatures are not verified
@@ -113,8 +128,8 @@ make/
    background, which Make shows in white on the theme colour.
    **Ask Make support to enable custom IML functions for the app** ([helpdesk](https://www.make.com/en/ticket)). They
    are off by default ([IML functions](https://developers.make.com/custom-apps-documentation/app-components/iml-functions)),
-   and this app needs its five functions (`src/functions/`) for the draft data, error messages, file names and the
-   already-issued lookup. Until they are enabled, the deploy stops at the first function with a message saying so.
+   and this app needs its seven functions (`src/functions/`) for the draft and client data, error messages, file names
+   and the already-issued lookup. Until they are enabled, the deploy stops at the first function with a message saying so.
 2. Create a Make API token: profile → **API access** → **+ Add token**, scopes `sdk-apps:read` and `sdk-apps:write`.
    It is shown once. Keep it in a password manager or vault, never in this repository.
 3. In `src/makecomapp.json`, replace the three `-FILL-ME-` values in `origins[0]`: `label` (for example
@@ -167,8 +182,8 @@ npx @makehq/cli@1.4.0 sdk-modules get-section --app-name <app> --app-version 1 -
 ## Test against the KSeF Canvas test environment
 
 1. In the KSeF Canvas test app (`https://staging-app.ksefcanvas.pl`), as the firm owner, create a key under
-   **Ustawienia → Integracje → API** (it starts with `kc_test_`) with the scopes `invoices:read`, `drafts:write`,
-   `invoices:issue` and `webhooks:write`. Test invoices go to KSeF Test and have no legal effect.
+   **Integracje → API** (it starts with `kc_test_`) with the scopes `invoices:read`, `drafts:write`, `invoices:issue`,
+   `clients:write`, `archive:read` and `webhooks:write`. Test invoices go to KSeF Test and have no legal effect.
 2. In a Make scenario, add any KSeF Canvas module, create a connection with that key and Environment **Test (KSeF
    Test, no legal effect)**. The connection is named `<firm name> (<NIP>)`. A `kc_test_` key with Environment
    Production fails with `api_key_environment_mismatch`.
@@ -179,6 +194,9 @@ npx @makehq/cli@1.4.0 sdk-modules get-section --app-name <app> --app-version 1 -
    Draft Data (JSON) mode, the searches (Limit above 100 to see pagination), **Make an API Call** with `/v1/key`, and a
    failing call (for example Validate Draft on a draft with no lines, or a key without `invoices:issue`) to see the
    error text.
+   Then **Update Draft** with one changed field on a draft edited in the app (check in the app that nothing else changed),
+   **Create Client** and **Update Client** (a second client with the same NIP must fail with `duplicate_nip`), and **Find
+   Invoice in KSeF Archive** → **Get Invoice from KSeF Archive** → **Download Document from KSeF Archive** (PDF and XML).
 4. Triggers: add **Invoice Accepted in KSeF**, click **Create a webhook**, pick the connection and save. KSeF Canvas
    now lists a webhook "added by a key" next to the keys. Turn the scenario on (or **Run once**) and issue a test invoice;
    the bundle arrives when KSeF Test accepts it. **Wyślij test** (ping) in KSeF Canvas must not start the scenario.
@@ -197,8 +215,10 @@ calls Make or KSeF Canvas. The checks:
 - every request's method, path, query parameters, headers and body fields exist in `../docs/openapi-v1.json`, list
   calls use `pageSize` ≤ 100 and page to the end, downloads parse `200` as binary;
 - the app matches `../docs/DESIGN.md`: module keys, labels and calls; trigger events and outputs; connection fields,
-  options and help text; every Create Draft field and label; payment methods, VAT rates and document types in order;
-  the issue rules (read version, already-issued lookup, idempotency key);
+  options and help text; every Create Draft field and label, the same fields without defaults in Update Draft; the client
+  fields and archive filters; payment methods, VAT rates and document types in order; the issue rules (read version,
+  already-issued lookup, idempotency key);
+- Update Draft gives the results listed in `../docs/draft-update-cases.json`, the cases shared with n8n and Zapier;
 - every `rpc://` and custom function reference resolves; the functions' Make test files pass, prices convert to whole
   grosz for every cent value, and Polish dates agree with and without time zone data;
 - no keys, webhook secrets or tokens in the files; the key is a password field and only sent as `Authorization`, which
@@ -232,6 +252,8 @@ The IML itself is not executed (Make's IML engine is not published), so the firs
   call a custom IML function, and that a function's thrown error becomes the module's error message.
 - How Make's automatic response parsing treats `application/problem+json`; `ksefErrorMessage` accepts both a parsed
   object and text, and the connection and attach force JSON parsing.
+- That a whole response kept in `temp` (`temp.draft`, `temp.client`) reaches the next request unchanged, and that a `null`
+  returned by a custom function is sent as `null` in the JSON body (the API also accepts the field left out).
 - What answer Make gives KSeF Canvas for a delivery its condition drops (`ping`); Make's default is a 2xx `Accepted`.
 - Whether detach can complete when the key was revoked meanwhile: the API then answers 401 and Make reports the error;
   remove the webhook in KSeF Canvas by hand.

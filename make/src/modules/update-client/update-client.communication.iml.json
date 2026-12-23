@@ -1,0 +1,34 @@
+[
+	{
+		"url": "/v1/clients/{{parameters.clientId}}",
+		"method": "GET",
+		"response": {
+			"temp": {
+				"client": "{{body}}"
+			},
+			"error": {
+				"message": "{{ksefErrorMessage(statusCode, body, get(headers, 'retry-after'), 'invoices:read')}}"
+			}
+		}
+	},
+	{
+		"url": "/v1/clients/{{parameters.clientId}}",
+		"method": "PUT",
+		"body": {
+			"version": "{{ifempty(parameters.version, temp.client.version)}}",
+			"name": "{{ksefClientField(parameters, temp.client, 'name')}}",
+			"nip": "{{ksefClientField(parameters, temp.client, 'nip')}}",
+			"address": "{{ksefClientField(parameters, temp.client, 'address')}}",
+			"postalCode": "{{ksefClientField(parameters, temp.client, 'postalCode')}}",
+			"city": "{{ksefClientField(parameters, temp.client, 'city')}}",
+			"countryCode": "{{ksefClientField(parameters, temp.client, 'countryCode')}}",
+			"detailsJson": "{{ksefClientField(parameters, temp.client, 'detailsJson')}}"
+		},
+		"response": {
+			"output": "{{body}}",
+			"error": {
+				"message": "{{ksefErrorMessage(statusCode, body, get(headers, 'retry-after'), 'clients:write')}}"
+			}
+		}
+	}
+]

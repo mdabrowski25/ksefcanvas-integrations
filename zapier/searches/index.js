@@ -1,8 +1,10 @@
 'use strict';
 
-const { issueIdField, text } = require('../lib/fields');
+const { isBlank, issueIdField, normalizeDate, text } = require('../lib/fields');
 const { throwForProblem } = require('../lib/http');
 const samples = require('../lib/samples');
+const { archiveOutputFields, withId } = require('../creates/archive');
+const { clientOutputFields } = require('../creates/clients');
 const { issueOutputFields, issuePath } = require('../creates/issues');
 
 const SEARCH_PAGE_SIZE = 10;
@@ -34,15 +36,7 @@ const findClient = {
     ],
     perform: listSearch('/v1/clients'),
     sample: samples.client,
-    outputFields: [
-      { key: 'id', label: 'Client ID' },
-      { key: 'name', label: 'Name' },
-      { key: 'nip', label: 'NIP' },
-      { key: 'address', label: 'Address' },
-      { key: 'postalCode', label: 'Postal Code' },
-      { key: 'city', label: 'City' },
-      { key: 'countryCode', label: 'Country Code' },
-    ],
+    outputFields: clientOutputFields,
   },
 };
 
@@ -88,4 +82,66 @@ const findIssue = {
   },
 };
 
-module.exports = { findClient, findIssue, findProduct };
+const DIRECTIONS = [
+  { value: 'sales', label: 'Sales', sample: 'sales' },
+  { value: 'purchases', label: 'Purchases', sample: 'purchases' },
+];
+
+const findArchivedInvoice = {
+  key: 'find_archived_invoice',
+  noun: 'Archived Invoice',
+  display: {
+    label: 'Find Invoice in KSeF Archive',
+    description:
+      'Finds one of the firm’s invoices in KSeF, sales or purchase, also one issued in another program. The newest match comes first.',
+  },
+  operation: {
+    inputFields: [
+      {
+        key: 'direction',
+        label: 'Direction',
+        type: 'string',
+        required: true,
+        default: 'sales',
+        choices: DIRECTIONS,
+        helpText: 'Sales (sprzedaż): invoices the firm issued. Purchases (zakupy): invoices suppliers issued to the firm.',
+      },
+      {
+        key: 'q',
+        label: 'Search',
+        type: 'string',
+        required: false,
+        helpText: 'Part of the other party’s name, a NIP, an invoice number or a KSeF number.',
+      },
+      { key: 'ksefNumber', label: 'KSeF Number', type: 'string', required: false, helpText: 'The exact KSeF number.' },
+      {
+        key: 'issueDateFrom',
+        label: 'Issue Date From',
+        type: 'string',
+        required: false,
+        helpText: 'First issue date (data wystawienia) to include, YYYY-MM-DD.',
+      },
+      {
+        key: 'issueDateTo',
+        label: 'Issue Date To',
+        type: 'string',
+        required: false,
+        helpText: 'Last issue date (data wystawienia) to include, YYYY-MM-DD.',
+      },
+    ],
+    perform: async (z, bundle) => {
+      const input = bundle.inputData || {};
+      const params = { direction: text(input.direction) || 'sales', page: 1, pageSize: SEARCH_PAGE_SIZE };
+      if (!isBlank(input.q)) params.q = text(input.q);
+      if (!isBlank(input.ksefNumber)) params.ksefNumber = text(input.ksefNumber);
+      if (!isBlank(input.issueDateFrom)) params.issueDateFrom = normalizeDate(input.issueDateFrom);
+      if (!isBlank(input.issueDateTo)) params.issueDateTo = normalizeDate(input.issueDateTo);
+      const response = await z.request({ url: '/v1/archive/invoices', params });
+      return ((response.data && response.data.items) || []).map(withId);
+    },
+    sample: withId(samples.archivedInvoiceSummary),
+    outputFields: archiveOutputFields,
+  },
+};
+
+module.exports = { findArchivedInvoice, findClient, findIssue, findProduct };

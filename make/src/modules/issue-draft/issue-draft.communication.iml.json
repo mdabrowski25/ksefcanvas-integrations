@@ -6,7 +6,7 @@
 		"response": {
 			"temp": {
 				"version": "{{body.version}}",
-				"alreadyIssued": "{{body.state === 'Queued' || body.state === 'Submitting' || body.state === 'Processing' || body.state === 'Accepted' || body.state === 'ManualReview'}}"
+				"alreadyIssued": "{{body.state === 'Queued' || body.state === 'Submitting' || body.state === 'Processing' || body.state === 'Accepted' || body.state === 'ManualReview' || body.state === 'OutsideKsef'}}"
 			},
 			"error": {
 				"message": "{{ksefErrorMessage(statusCode, body, get(headers, 'retry-after'), 'invoices:read')}}"

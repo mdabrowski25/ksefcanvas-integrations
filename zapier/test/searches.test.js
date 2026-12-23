@@ -34,6 +34,22 @@ describe('searches', () => {
     expect(await search('find_product', { q: 'Usługa' })).toEqual([samples.product]);
   });
 
+  it('searches the KSeF archive with the filled filters', async () => {
+    api()
+      .get('/v1/archive/invoices')
+      .query({ direction: 'purchases', q: '774-000-14-54', issueDateFrom: '2026-11-01', page: 1, pageSize: 10 })
+      .reply(200, { items: [samples.archivedInvoiceSummary], page: 1, pageSize: 10, total: 1 });
+
+    const [invoice] = await search('find_archived_invoice', {
+      direction: 'purchases',
+      q: ' 774-000-14-54 ',
+      ksefNumber: '',
+      issueDateFrom: '2026-11-01T10:00:00',
+    });
+
+    expect(invoice).toEqual({ id: samples.archivedInvoice.invoiceId, ...samples.archivedInvoiceSummary });
+  });
+
   it('finds an issue by id', async () => {
     api().get(`/v1/issues/${samples.issue.id}`).reply(200, samples.issue);
 
@@ -70,6 +86,21 @@ describe('dropdown triggers', () => {
 
     expect(draft.id).toBe(samples.draftSummary.id);
     expect(draft.label).toBe('Odbiorca sp. z o.o. · 123.00 PLN · 2026-11-17');
+  });
+
+  it('lists sales and purchases of the KSeF archive together, newest first and once each', async () => {
+    const purchase = samples.archivedInvoiceSummary;
+    const sale = { ...purchase, invoiceId: 'sale', sales: true, purchase: false, issueDate: '2026-11-20', invoiceNumber: 'FV/1' };
+    const both = { ...purchase, invoiceId: 'both', sales: true, issueDate: '2026-11-10' };
+    const answer = (items) => ({ items, page: 1, pageSize: 50, total: items.length });
+    api().get('/v1/archive/invoices').query({ direction: 'sales', page: 1, pageSize: 50 }).reply(200, answer([sale, both]));
+    api().get('/v1/archive/invoices').query({ direction: 'purchases', page: 1, pageSize: 50 }).reply(200, answer([purchase, both]));
+
+    const invoices = await list('archived_invoice_list');
+
+    expect(invoices.map((i) => i.id)).toEqual(['sale', purchase.invoiceId, 'both']);
+    expect(invoices[0].label).toBe('Sale · FV/1 · Przykładowa Firma sp. z o.o. · 615.00 PLN · 2026-11-20');
+    expect(invoices[1].label).toBe('Purchase · FZ/118/2026 · Dostawca sp. z o.o. · 615.00 PLN · 2026-11-16');
   });
 
   it('lists issues and clients, leaving archived clients out', async () => {

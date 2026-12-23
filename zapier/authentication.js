@@ -25,7 +25,7 @@ module.exports = {
       required: true,
       helpText:
         `Create a key in KSeF Canvas under ${KEYS_PAGE}. ` +
-        'Triggers need the webhooks:write and invoices:read scopes; issuing invoices needs invoices:issue.',
+        'Triggers need the webhooks:write and invoices:read scopes; issuing invoices needs invoices:issue; the KSeF archive needs archive:read; saving clients needs clients:write.',
     },
   ],
   test,

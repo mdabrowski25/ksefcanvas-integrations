@@ -33,7 +33,7 @@ const getIssue = {
   display: {
     label: 'Get Issue Status',
     description:
-      'Gets the state of an issued invoice: Queued, Submitting, Processing, Accepted (with the KSeF number), Rejected (with the reason) or ManualReview.',
+      'Gets the state of an issued invoice: Queued, Submitting, Processing, Accepted (with the KSeF number), Rejected (with the reason), ManualReview or OutsideKsef (issued without KSeF during a total failure).',
   },
   operation: {
     inputFields: [issueIdField()],

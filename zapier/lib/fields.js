@@ -117,10 +117,22 @@ const parseVatRate = (value) => {
   return parseDecimal(s);
 };
 
-const toVersion = (z, value) => {
+const invalidInput = (z, message) => new z.errors.Error(message, 'invalid_input', 400);
+
+const versionField = (record) => ({
+  key: 'version',
+  label: `${record} Version`,
+  type: 'integer',
+  required: false,
+  helpText:
+    `Optional. The version you checked, from an earlier step: the update is refused if the ${record.toLowerCase()} changed after it. ` +
+    'Leave empty to update the current version.',
+});
+
+const toVersion = (z, value, label = 'Draft Version') => {
   const version = Number(value);
   if (!Number.isInteger(version) || version < 0) {
-    throw new z.errors.Error(`Draft Version must be a whole number, got "${value}".`, 'invalid_version', 400);
+    throw new z.errors.Error(`${label} must be a whole number, got "${value}".`, 'invalid_version', 400);
   }
   return version;
 };
@@ -130,6 +142,7 @@ module.exports = {
   PAYMENT_METHODS,
   VAT_RATES,
   draftIdField,
+  invalidInput,
   isBlank,
   issueIdField,
   normalizeDate,
@@ -139,4 +152,5 @@ module.exports = {
   text,
   toGrosz,
   toVersion,
+  versionField,
 };

@@ -2,10 +2,10 @@ name: Zapier and Make CI
 
 on:
   pull_request:
-    paths: ["zapier/**", "make/**", ".github/workflows/zapier-make-ci.yml"]
+    paths: ["zapier/**", "make/**", "docs/**", ".github/workflows/zapier-make-ci.yml"]
   push:
     branches: [main]
-    paths: ["zapier/**", "make/**", ".github/workflows/zapier-make-ci.yml"]
+    paths: ["zapier/**", "make/**", "docs/**", ".github/workflows/zapier-make-ci.yml"]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}

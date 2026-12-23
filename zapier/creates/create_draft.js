@@ -3,6 +3,7 @@
 const {
   PAYMENT_METHODS,
   VAT_RATES,
+  invalidInput,
   isBlank,
   normalizeDate,
   normalizeNip,
@@ -141,12 +142,10 @@ const inputFields = [
   },
 ];
 
-const invalid = (z, message) => new z.errors.Error(message, 'invalid_input', 400);
-
 const numberOrThrow = (z, value, fallback, label, index) => {
   if (isBlank(value)) return fallback;
   const parsed = parseDecimal(value);
-  if (!Number.isFinite(parsed)) throw invalid(z, `Line ${index + 1}: ${label} "${value}" is not a number.`);
+  if (!Number.isFinite(parsed)) throw invalidInput(z, `Line ${index + 1}: ${label} "${value}" is not a number.`);
   return parsed;
 };
 
@@ -158,7 +157,7 @@ const mapLine = (z, line, index) => {
   out.unit = text(line.unit) || DEFAULT_UNIT;
   if (!isBlank(line.netUnitPrice)) {
     const grosz = toGrosz(line.netUnitPrice);
-    if (!Number.isFinite(grosz)) throw invalid(z, `Line ${index + 1}: Net Unit Price "${line.netUnitPrice}" is not a number.`);
+    if (!Number.isFinite(grosz)) throw invalidInput(z, `Line ${index + 1}: Net Unit Price "${line.netUnitPrice}" is not a number.`);
     out.netUnitPriceGrosz = grosz;
   }
   out.discountPercent = numberOrThrow(z, line.discountPercent, DEFAULT_DISCOUNT, 'Discount (%)', index);
@@ -166,7 +165,7 @@ const mapLine = (z, line, index) => {
     out.vatRate = DEFAULT_VAT_RATE;
   } else {
     const rate = parseVatRate(line.vatRate);
-    if (!Number.isFinite(rate)) throw invalid(z, `Line ${index + 1}: VAT Rate "${line.vatRate}" is not one of the listed rates.`);
+    if (!Number.isFinite(rate)) throw invalidInput(z, `Line ${index + 1}: VAT Rate "${line.vatRate}" is not one of the listed rates.`);
     out.vatRate = rate;
   }
   const pkwiu = text(line.pkwiu);
@@ -214,10 +213,10 @@ const parseDraftJson = (z, value) => {
   try {
     parsed = typeof value === 'string' ? JSON.parse(value) : value;
   } catch (e) {
-    throw invalid(z, `Draft Data (JSON) is not valid JSON: ${e.message}`);
+    throw invalidInput(z, `Draft Data (JSON) is not valid JSON: ${e.message}`);
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    throw invalid(z, 'Draft Data (JSON) must be a JSON object.');
+    throw invalidInput(z, 'Draft Data (JSON) must be a JSON object.');
   }
   return parsed;
 };
@@ -229,7 +228,7 @@ const perform = async (z, bundle) => {
   return response.data;
 };
 
-module.exports = {
+const createDraft = {
   key: 'create_draft',
   noun: 'Draft',
   display: {
@@ -253,3 +252,5 @@ module.exports = {
     ],
   },
 };
+
+module.exports = { buildDraftData, createDraft, parseDraftJson };

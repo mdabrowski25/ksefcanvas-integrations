@@ -11,7 +11,7 @@ const IRREVERSIBLE =
   '(faktura korygująca). The key needs the invoices:issue scope.';
 
 // A draft in one of these states already has an issue in progress or done; Rejected may be fixed and issued again.
-const ISSUED_STATES = new Set(['Queued', 'Submitting', 'Processing', 'Accepted', 'ManualReview']);
+const ISSUED_STATES = new Set(['Queued', 'Submitting', 'Processing', 'Accepted', 'ManualReview', 'OutsideKsef']);
 const ISSUE_PAGE_SIZE = 100;
 const ISSUE_PAGES = 5;
 
